@@ -49,6 +49,7 @@ compose.desktop {
             description = "Agenda+ — Magister-app voor Windows"
             vendor = "Agenda+"
             windows {
+                iconFile.set(project.file("src/main/resources/icons/agendaplus.ico"))
                 menuGroup = "Agenda+"
                 shortcut = true
                 dirChooser = true

@@ -7,9 +7,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -24,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -33,7 +36,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowDecoration
 import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowScope
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.desktop.DeepLinkRegistration
@@ -44,6 +50,7 @@ import com.example.model.*
 import com.example.ui.AgendaViewModel
 import com.example.ui.AppTab
 import com.example.ui.MeerSection
+import com.example.ui.components.AgendaWindowTitleBar
 import com.example.ui.components.AppDesktopSidebar
 import com.example.ui.dialogs.AddTaskDialog
 import com.example.ui.dialogs.ClassmateGapFinderSheet
@@ -88,6 +95,7 @@ private fun todayDayOfWeekLocal(): Int = runCatching { LocalDate.now().dayOfWeek
  * - Keeps one single instance via a loopback socket; later launches forward the URL and focus the window.
  * - Registers HKCU\Software\Classes\agendaplus for the current user when packaged.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
     val initialDeepLink = args.firstOrNull { raw ->
         val value = raw.trim()
@@ -113,6 +121,7 @@ fun main(args: Array<String>) {
             title = "Agenda+",
             state = windowState,
             icon = painterResource("icons/agendaplus.png"),
+            decoration = WindowDecoration.Undecorated(),
             onKeyEvent = { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.F5) {
                     vm.refreshAll()
@@ -135,13 +144,21 @@ fun main(args: Array<String>) {
                 }
             }
 
-            AgendaDesktopApp(vm)
+            AgendaDesktopApp(
+                vm = vm,
+                windowState = windowState,
+                onCloseRequest = ::exitApplication
+            )
         }
     }
 }
 
 @Composable
-private fun AgendaDesktopApp(vm: AgendaViewModel) {
+private fun WindowScope.AgendaDesktopApp(
+    vm: AgendaViewModel,
+    windowState: WindowState,
+    onCloseRequest: () -> Unit
+) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         DesktopSnackbar.messages.collectLatest { message ->
@@ -278,11 +295,17 @@ private fun AgendaDesktopApp(vm: AgendaViewModel) {
         axolaCustomTheme = axolaCustomTheme,
         dynamicColor = true
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            AgendaWindowTitleBar(
+                windowState = windowState,
+                onCloseRequest = onCloseRequest
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
             when {
                 !hasCompletedOnboarding -> {
                     SetupWizardScreen(
@@ -796,6 +819,7 @@ private fun AgendaDesktopApp(vm: AgendaViewModel) {
                     appThemeStyle = appThemeStyle,
                     onDismiss = { vm.dismissUpdateDialog() }
                 )
+            }
             }
         }
     }
