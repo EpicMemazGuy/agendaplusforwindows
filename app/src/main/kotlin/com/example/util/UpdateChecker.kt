@@ -151,7 +151,7 @@ object UpdateChecker {
 
     private fun fetchLatestReleaseJson(): JSONObject? {
         // Use the /releases list so pre-releases (like v0.1.0-windows-beta) are found too.
-        // GitHub returns the releases newest first, so the first published release is the latest.
+        // The list is not sorted by publish date, so pick the release that was published last.
         val listReq = Request.Builder()
             .url(RELEASES_API_URL)
             .header("Accept", "application/vnd.github+json")
@@ -162,13 +162,20 @@ object UpdateChecker {
             if (!resp.isSuccessful) return null
             val body = resp.body?.string() ?: return null
             val arr = JSONArray(body)
+            var newestRelease: JSONObject? = null
+            var newestTimestamp = ""
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 if (obj.optBoolean("draft", false)) continue
                 val tag = obj.optString("tag_name").ifBlank { obj.optString("tagName", "") }
-                if (tag.isNotBlank()) return obj
+                if (tag.isBlank()) continue
+                val timestamp = obj.optString("published_at").ifBlank { obj.optString("created_at") }
+                if (newestRelease == null || timestamp > newestTimestamp) {
+                    newestTimestamp = timestamp
+                    newestRelease = obj
+                }
             }
-            return null
+            return newestRelease
         }
     }
 
