@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
-val appVersionName = providers.gradleProperty("appVersionName").orElse("0.1.4").get()
-val appPackageVersion = providers.gradleProperty("appPackageVersion").orElse("0.1.4").get()
+val appVersionName = providers.gradleProperty("appVersionName").orElse("0.1.0-windows-beta").get()
+val appPackageVersion = providers.gradleProperty("appPackageVersion").orElse("0.1.0").get()
 
 group = "nl.agendaplus"
 version = appVersionName

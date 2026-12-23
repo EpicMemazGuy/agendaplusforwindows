@@ -15,7 +15,7 @@ data class GithubReleaseInfo(
     val releaseNotes: String,
     val downloadUrl: String,
     val assetSizeBytes: Long = -1L,
-    val isApkAsset: Boolean = false
+    val isInstallerAsset: Boolean = false
 )
 
 sealed interface UpdateCheckResult {
@@ -25,6 +25,13 @@ sealed interface UpdateCheckResult {
 }
 
 object UpdateChecker {
+    private const val REPO_OWNER = "EpicMemazGuy"
+    private const val REPO_NAME = "agendaplusforwindows"
+    private const val RELEASES_API_URL =
+        "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases?per_page=10"
+    private const val RELEASES_PAGE_URL =
+        "https://github.com/$REPO_OWNER/$REPO_NAME/releases"
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
@@ -68,24 +75,32 @@ object UpdateChecker {
             val rawBody = latestJson.optString("body", "")
             val formattedNotes = formatReleaseNotesForDialog(rawBody)
 
-            var apkUrl: String? = null
-            var apkSize = -1L
+            // Windows installers: prefer the EXE installer, fall back to the MSI package.
+            var exeUrl: String? = null
+            var exeSize = -1L
+            var msiUrl: String? = null
+            var msiSize = -1L
             val assets = latestJson.optJSONArray("assets") ?: latestJson.optJSONArray("Assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val asset = assets.optJSONObject(i) ?: continue
                     val name = asset.optString("name", "").lowercase()
-                    if (name.endsWith(".apk")) {
-                        apkUrl = asset.optString("browser_download_url").ifBlank { asset.optString("url") }
-                        apkSize = asset.optLong("size", -1L)
-                        break
+                    val url = asset.optString("browser_download_url").ifBlank { asset.optString("url") }
+                    val size = asset.optLong("size", -1L)
+                    if (name.endsWith(".exe") && exeUrl.isNullOrBlank()) {
+                        exeUrl = url
+                        exeSize = size
+                    } else if (name.endsWith(".msi") && msiUrl.isNullOrBlank()) {
+                        msiUrl = url
+                        msiSize = size
                     }
                 }
             }
+            val installerUrl = exeUrl?.takeIf { it.isNotBlank() } ?: msiUrl?.takeIf { it.isNotBlank() }
+            val installerSize = if (exeUrl?.isNotBlank() == true) exeSize else if (msiUrl?.isNotBlank() == true) msiSize else -1L
 
-            val fallbackUrl = latestJson.optString("html_url")
-                .ifBlank { "https://github.com/EpicMemazGuy/Agenda-plus/releases" }
-            val downloadUrl = apkUrl ?: fallbackUrl
+            val fallbackUrl = latestJson.optString("html_url").ifBlank { RELEASES_PAGE_URL }
+            val downloadUrl = installerUrl ?: fallbackUrl
 
             if (isVersionNewer(installedVersionName, tagName)) {
                 UpdateCheckResult.UpdateAvailable(
@@ -93,8 +108,8 @@ object UpdateChecker {
                         tagName = tagName,
                         releaseNotes = formattedNotes,
                         downloadUrl = downloadUrl,
-                        assetSizeBytes = apkSize,
-                        isApkAsset = !apkUrl.isNullOrBlank()
+                        assetSizeBytes = installerSize,
+                        isInstallerAsset = !installerUrl.isNullOrBlank()
                     )
                 )
             } else {
@@ -135,24 +150,10 @@ object UpdateChecker {
     }
 
     private fun fetchLatestReleaseJson(): JSONObject? {
-        val latestReq = Request.Builder()
-            .url("https://api.github.com/repos/EpicMemazGuy/Agenda-plus/releases/latest")
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "AgendaPlus-Windows/${BuildConfig.VERSION_NAME}")
-            .build()
-
-        client.newCall(latestReq).execute().use { resp ->
-            if (resp.isSuccessful) {
-                val body = resp.body?.string()
-                if (!body.isNullOrBlank()) {
-                    return JSONObject(body)
-                }
-            }
-        }
-
-        // Fallback to /releases so pre-releases (like v0.1.2-pre-alpha) are also discovered cleanly
+        // Use the /releases list so pre-releases (like v0.1.0-windows-beta) are found too.
+        // GitHub returns the releases newest first, so the first published release is the latest.
         val listReq = Request.Builder()
-            .url("https://api.github.com/repos/EpicMemazGuy/Agenda-plus/releases?per_page=10")
+            .url(RELEASES_API_URL)
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "AgendaPlus-Windows/${BuildConfig.VERSION_NAME}")
             .build()
@@ -161,20 +162,13 @@ object UpdateChecker {
             if (!resp.isSuccessful) return null
             val body = resp.body?.string() ?: return null
             val arr = JSONArray(body)
-            var bestRelease: JSONObject? = null
-            var bestVersion: SemanticVersion? = null
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 if (obj.optBoolean("draft", false)) continue
                 val tag = obj.optString("tag_name").ifBlank { obj.optString("tagName", "") }
-                if (tag.isBlank()) continue
-                val parsed = parseSemanticVersion(tag)
-                if (bestVersion == null || parsed > bestVersion) {
-                    bestVersion = parsed
-                    bestRelease = obj
-                }
+                if (tag.isNotBlank()) return obj
             }
-            return bestRelease
+            return null
         }
     }
 
