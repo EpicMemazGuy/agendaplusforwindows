@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Versietag (bijv. v0.1.0-windows-beta of v0.1.5)'
+        description: 'Versietag (bijv. v0.1.1-beta-windows of v0.1.5)'
         required: false
-        default: 'v0.1.0-windows-beta'
+        default: 'v0.1.1-beta-windows'
       app_name:
         description: 'App-naam in de Release (standaard: Agenda+)'
         required: false
@@ -88,11 +88,11 @@ jobs:
           raw_tag = (os.environ.get("INPUT_TAG") or "").strip()
           if not raw_tag:
               ref_name = (os.environ.get("REF_NAME") or "").strip()
-              raw_tag = ref_name if ref_name and ref_name != "main" else "v0.1.0-windows-beta"
+              raw_tag = ref_name if ref_name and ref_name != "main" else "v0.1.1-beta-windows"
 
           app_name = (os.environ.get("INPUT_APP_NAME") or "").strip() or "Agenda+"
           release_name = (os.environ.get("INPUT_RELEASE_NAME") or "").strip() or f"{app_name} {raw_tag}"
-          version_name = re.sub(r"^[vV]+", "", raw_tag).strip() or "0.1.0-windows-beta"
+          version_name = re.sub(r"^[vV]+", "", raw_tag).strip() or "0.1.1-beta-windows"
 
           # Windows installers (MSI/EXE) need a numeric major.minor.patch version.
           core = version_name.split("+")[0].split("-")[0]

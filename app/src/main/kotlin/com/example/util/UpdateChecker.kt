@@ -150,7 +150,7 @@ object UpdateChecker {
     }
 
     private fun fetchLatestReleaseJson(): JSONObject? {
-        // Use the /releases list so pre-releases (like v0.1.0-windows-beta) are found too.
+        // Use the /releases list so pre-releases (like v0.1.1-beta-windows) are found too.
         // The list is not sorted by publish date, so pick the release that was published last.
         val listReq = Request.Builder()
             .url(RELEASES_API_URL)
