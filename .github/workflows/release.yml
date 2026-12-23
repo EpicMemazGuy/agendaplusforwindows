@@ -1,0 +1,255 @@
+name: Build & Release Windows Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Versietag (bijv. v0.1.5-alpha of v0.1.5)'
+        required: false
+        default: 'v0.1.4'
+      app_name:
+        description: 'App-naam in de Release (standaard: Agenda+)'
+        required: false
+        default: 'Agenda+'
+      release_name:
+        description: 'Optionele naam voor de Release & installers (leeg = App-naam + Versietag)'
+        required: false
+        default: ''
+      new_features:
+        description: 'New Features (typ nieuwe functies; scheid met ; of | of nieuwe regel)'
+        required: false
+        default: ''
+      release_notes:
+        description: 'Optionele korte toelichting bovenaan deze release'
+        required: false
+        default: ''
+      is_prerelease:
+        description: 'Upload als Pre-Release (vink aan voor pre-release, uit voor stabiel)'
+        required: false
+        type: boolean
+        default: true
+
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-and-release-windows
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build Installers and Publish Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Resolve Version, App Name & Release Notes
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag_name }}
+          INPUT_APP_NAME: ${{ github.event.inputs.app_name }}
+          INPUT_RELEASE_NAME: ${{ github.event.inputs.release_name }}
+          INPUT_NEW_FEATURES: ${{ github.event.inputs.new_features }}
+          INPUT_RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
+          REF_NAME: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_IS_PRERELEASE: ${{ github.event.inputs.is_prerelease }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          raw_tag = (os.environ.get("INPUT_TAG") or "").strip()
+          if not raw_tag:
+              ref_name = (os.environ.get("REF_NAME") or "").strip()
+              raw_tag = ref_name if ref_name and ref_name != "main" else "v0.1.4"
+
+          app_name = (os.environ.get("INPUT_APP_NAME") or "").strip() or "Agenda+"
+          release_name = (os.environ.get("INPUT_RELEASE_NAME") or "").strip() or f"{app_name} {raw_tag}"
+          version_name = re.sub(r"^[vV]+", "", raw_tag).strip() or "0.1.4"
+
+          # Windows installers (MSI/EXE) need a numeric major.minor.patch version.
+          core = version_name.split("+")[0].split("-")[0]
+          nums = [int(re.sub(r"\D", "", part) or "0") for part in core.split(".")]
+          while len(nums) < 3:
+              nums.append(0)
+          package_version = ".".join(str(n) for n in nums[:3])
+
+          def slugify(text: str) -> str:
+              s = text.replace("+", "Plus")
+              s = re.sub(r"[^A-Za-z0-9._-]+", "-", s)
+              s = re.sub(r"-{2,}", "-", s).strip("-_")
+              return s or "AgendaPlus"
+
+          installer_base = slugify(release_name)
+          if raw_tag not in release_name and version_name not in release_name:
+              installer_base = f"{installer_base}-{slugify(raw_tag)}"
+          exe_filename = f"{installer_base}.exe"
+          msi_filename = f"{installer_base}.msi"
+
+          # Parse getypte "New Features" voor de release notes
+          raw_features = (os.environ.get("INPUT_NEW_FEATURES") or "").strip()
+          feature_items = []
+          if raw_features:
+              lines = [ln.strip() for ln in re.split(r"\r?\n", raw_features) if ln.strip()]
+              if len(lines) == 1 and (";" in lines[0] or "|" in lines[0]):
+                  sep = ";" if ";" in lines[0] else "|"
+                  lines = [part.strip() for part in lines[0].split(sep) if part.strip()]
+              for item in lines:
+                  cleaned = re.sub(r"^[-*•]\s+", "", item).strip()
+                  if cleaned:
+                      feature_items.append(cleaned)
+          else:
+              # Automatische fallback bij tag-push: recente commits sinds de vorige tag
+              try:
+                  prev_tag = subprocess.check_output(
+                      ["git", "describe", "--tags", "--abbrev=0", f"{raw_tag}^"],
+                      stderr=subprocess.DEVNULL,
+                      text=True,
+                  ).strip()
+                  log_range = f"{prev_tag}..HEAD"
+              except Exception:
+                  log_range = ""
+              try:
+                  cmd = ["git", "log", "--no-merges", "--pretty=format:%s"]
+                  if log_range:
+                      cmd.append(log_range)
+                  else:
+                      cmd.extend(["-n", "5"])
+                  commits = subprocess.check_output(cmd, text=True).splitlines()
+                  feature_items = [c.strip() for c in commits if c.strip()][:8]
+              except Exception:
+                  feature_items = []
+
+          if not feature_items:
+              feature_items = ["Algemene verbeteringen en stabiliteitsfixes."]
+
+          raw_notes = (os.environ.get("INPUT_RELEASE_NOTES") or "").strip()
+          body_lines = [f"### {release_name}", ""]
+          if raw_notes:
+              body_lines.extend([raw_notes, ""])
+          body_lines.extend([
+              f"- **App-naam:** `{app_name}`",
+              f"- **Versie:** `v{version_name}`",
+              "- **Platform:** Windows 10/11 (64-bit)",
+              f"- **Bestanden:** `{exe_filename}`, `{msi_filename}`",
+              "",
+              "---",
+              "",
+              f"#### Wat is er nieuw in {app_name}?",
+          ])
+          for feat in feature_items:
+              body_lines.append(f"- {feat}")
+          body_lines.extend([
+              "",
+              "---",
+              "",
+              "#### Installatie & Updaten op Windows:",
+              f"1. Download `{exe_filename}` (installer) of `{msi_filename}` (MSI-pakket).",
+              f"2. Open het gedownloade bestand en volg de installatie (of kies **Updaten**).",
+              f"3. Start **{app_name}** en log direct in via je school. Java en de ingebouwde browser zitten al in het pakket.",
+              "",
+          ])
+
+          with open(".release_body.md", "w", encoding="utf-8", newline="\n") as f:
+              f.write("\n".join(body_lines))
+
+          raw_prerelease = (os.environ.get("INPUT_IS_PRERELEASE") or "").strip().lower()
+          if raw_prerelease in ("true", "false"):
+              is_prerelease = raw_prerelease
+          else:
+              is_prerelease = "true" if "-" in version_name else "false"
+
+          gh_env = os.environ["GITHUB_ENV"]
+          with open(gh_env, "a", encoding="utf-8", newline="\n") as f:
+              f.write(f"RELEASE_TAG={raw_tag}\n")
+              f.write(f"APP_NAME={app_name}\n")
+              f.write(f"RELEASE_TITLE={release_name}\n")
+              f.write(f"APP_VERSION_NAME={version_name}\n")
+              f.write(f"APP_PACKAGE_VERSION={package_version}\n")
+              f.write(f"EXE_FILENAME={exe_filename}\n")
+              f.write(f"MSI_FILENAME={msi_filename}\n")
+              f.write(f"IS_PRERELEASE={is_prerelease}\n")
+
+          print(f"Resolved RELEASE_TAG={raw_tag}")
+          print(f"Resolved APP_NAME={app_name}")
+          print(f"Resolved RELEASE_TITLE={release_name}")
+          print(f"Resolved APP_VERSION_NAME={version_name}")
+          print(f"Resolved APP_PACKAGE_VERSION={package_version}")
+          print(f"Resolved EXE_FILENAME={exe_filename}")
+          print(f"Resolved MSI_FILENAME={msi_filename}")
+          print(f"Resolved IS_PRERELEASE={is_prerelease}")
+          print("New Features count:", len(feature_items))
+          PY
+
+      - name: Build Windows Installers (EXE + MSI)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew packageExe packageMsi \
+            -PappVersionName="$APP_VERSION_NAME" \
+            -PappPackageVersion="$APP_PACKAGE_VERSION" \
+            --stacktrace
+
+          EXE_SRC=$(ls -t app/build/compose/binaries/main/exe/*.exe | head -n 1)
+          MSI_SRC=$(ls -t app/build/compose/binaries/main/msi/*.msi | head -n 1)
+          if [ -z "$EXE_SRC" ] || [ -z "$MSI_SRC" ]; then
+            echo "Fout: kon de EXE of MSI installer niet vinden."
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp "$EXE_SRC" "dist/$EXE_FILENAME"
+          cp "$MSI_SRC" "dist/$MSI_FILENAME"
+          ls -lh dist
+          echo "FINAL_EXE_PATH=dist/$EXE_FILENAME" >> "$GITHUB_ENV"
+          echo "FINAL_MSI_PATH=dist/$MSI_FILENAME" >> "$GITHUB_ENV"
+
+      - name: Upload Installers als GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agendaplus-windows-${{ env.APP_VERSION_NAME }}
+          path: |
+            ${{ env.FINAL_EXE_PATH }}
+            ${{ env.FINAL_MSI_PATH }}
+          if-no-files-found: error
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TITLE }}
+          body_path: .release_body.md
+          files: |
+            ${{ env.FINAL_EXE_PATH }}
+            ${{ env.FINAL_MSI_PATH }}
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
