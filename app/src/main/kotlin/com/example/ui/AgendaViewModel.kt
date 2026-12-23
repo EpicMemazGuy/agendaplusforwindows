@@ -354,8 +354,16 @@ class AgendaViewModel(private val appContext: Context = DesktopApp.context) {
         repository.moveTodayBlock(type, delta)
     }
 
+    fun moveTodayBlockTo(type: TodayBlockType, targetType: TodayBlockType, placeAfter: Boolean) {
+        repository.moveTodayBlockTo(type, targetType, placeAfter)
+    }
+
     fun setQuickShortcutEnabled(shortcutId: String, enabled: Boolean) {
         repository.setQuickShortcutEnabled(shortcutId, enabled)
+    }
+
+    fun moveQuickShortcutTo(shortcutId: String, targetId: String, placeAfter: Boolean) {
+        repository.moveQuickShortcutTo(shortcutId, targetId, placeAfter)
     }
 
     suspend fun searchSchoolAddresses(query: String): List<SchoolAddress> =

@@ -513,12 +513,12 @@ fun AxolaStudioScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Deel of importeer themacode",
+                        text = "Kopieer of importeer themacode",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Deel jouw thema als compacte AXOLA-THEME:// code met vrienden of plak een code om direct over te nemen.",
+                        text = "Kopieer jouw thema als compacte AXOLA-THEME:// code of plak een code om direct over te nemen.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

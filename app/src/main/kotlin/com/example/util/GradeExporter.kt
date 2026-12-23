@@ -632,6 +632,21 @@ object GradeExporter {
         DesktopPlatform.openInExplorer(file)
     }
 
+    /**
+     * Opent het Windows-opslaanvenster en kopieert het bestand naar de gekozen plek.
+     * Geeft null terug wanneer de gebruiker annuleert.
+     */
+    fun saveFileWithDialog(file: File, dialogTitle: String, defaultName: String): Boolean? {
+        val target = DesktopPlatform.pickSaveFile(dialogTitle, defaultName, file.extension.ifBlank { null })
+            ?: return null
+        return runCatching {
+            if (target.absolutePath != file.absolutePath) {
+                file.copyTo(target, overwrite = true)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     private fun csvEscape(raw: String): String {
         val escaped = raw.replace("\"", "\"\"")
         return if (escaped.contains(",") || escaped.contains("\"") || escaped.contains("\n")) {

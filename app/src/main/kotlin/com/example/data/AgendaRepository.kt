@@ -484,6 +484,20 @@ class AgendaRepository(private val context: Context? = null) {
         }
     }
 
+    /** Verplaatst een blok direct voor of na een ander blok (drag-and-drop op Vandaag). */
+    fun moveTodayBlockTo(type: TodayBlockType, targetType: TodayBlockType, placeAfter: Boolean) {
+        if (type == targetType) return
+        val list = _todayBlocks.value.toMutableList()
+        val fromIndex = list.indexOfFirst { it.type == type }
+        if (fromIndex < 0 || list.none { it.type == targetType }) return
+        val item = list.removeAt(fromIndex)
+        val targetIndex = list.indexOfFirst { it.type == targetType }
+        val insertIndex = (if (placeAfter) targetIndex + 1 else targetIndex).coerceIn(0, list.size)
+        list.add(insertIndex, item)
+        _todayBlocks.value = list
+        prefs?.saveTodayBlocksConfig(list)
+    }
+
     suspend fun searchSchoolAddresses(query: String): List<SchoolAddress> {
         if (isEffectivelyOffline()) return emptyList()
         return transitClient.searchSchoolAddress(query)
@@ -1110,6 +1124,22 @@ class AgendaRepository(private val context: Context? = null) {
         if (updated != current) {
             _quickShortcutIds.value = updated
             prefs?.saveQuickShortcutIds(updated)
+        }
+    }
+
+    /** Verplaatst een snelkoppeling direct voor of na een andere snelkoppeling. */
+    fun moveQuickShortcutTo(shortcutId: String, targetId: String, placeAfter: Boolean) {
+        if (shortcutId == targetId) return
+        val list = _quickShortcutIds.value.toMutableList()
+        val fromIndex = list.indexOf(shortcutId)
+        if (fromIndex < 0 || !list.contains(targetId)) return
+        list.removeAt(fromIndex)
+        val targetIndex = list.indexOf(targetId)
+        val insertIndex = (if (placeAfter) targetIndex + 1 else targetIndex).coerceIn(0, list.size)
+        list.add(insertIndex, shortcutId)
+        if (list != _quickShortcutIds.value) {
+            _quickShortcutIds.value = list
+            prefs?.saveQuickShortcutIds(list)
         }
     }
 

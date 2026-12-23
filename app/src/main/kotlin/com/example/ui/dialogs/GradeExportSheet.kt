@@ -117,12 +117,12 @@ fun GradeExportSheet(
             ) {
                 Column {
                     Text(
-                        text = "Exporteer Cijfers",
+                        text = "Cijfers downloaden",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Deel een Agenda+ cijferkaart of sla alles op als CSV/PDF",
+                        text = "Download een Agenda+ cijferkaart of sla alles op als CSV/PDF",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -173,45 +173,6 @@ fun GradeExportSheet(
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("PDF Opslaan")
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    isWorking = true
-                                    val file = withContext(Dispatchers.IO) {
-                                        GradeExporter.writeCsvFile(context, summaries)
-                                    }
-                                    isWorking = false
-                                    GradeExporter.shareFileViaProvider(context, file, "text/csv", "Deel CSV Cijferoverzicht")
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Deel CSV")
-                        }
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    isWorking = true
-                                    val file = withContext(Dispatchers.IO) {
-                                        GradeExporter.writePdfFile(context, summaries, studentName, overallAverage)
-                                    }
-                                    isWorking = false
-                                    GradeExporter.shareFileViaProvider(context, file, "application/pdf", "Deel PDF Cijferrapport")
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Deel PDF")
                         }
                     }
                 }
@@ -374,13 +335,19 @@ fun GradeExportSheet(
                                     dynamicPrimaryArgb = primaryColorArgb
                                 )
                             }
+                            val result = withContext(Dispatchers.IO) {
+                                GradeExporter.saveFileWithDialog(
+                                    file = pngFile,
+                                    dialogTitle = "PNG-cijferkaart downloaden",
+                                    defaultName = "AgendaPlus_Cijferkaart.png"
+                                )
+                            }
                             isWorking = false
-                            GradeExporter.shareFileViaProvider(
-                                context = context,
-                                file = pngFile,
-                                mimeType = "image/png",
-                                chooserTitle = "Deel Agenda+ Cijferkaart"
-                            )
+                            when (result) {
+                                true -> DesktopSnackbar.show("PNG-cijferkaart opgeslagen")
+                                false -> DesktopSnackbar.show("Opslaan van PNG-cijferkaart mislukt")
+                                null -> Unit
+                            }
                         }
                     },
                     enabled = selectedIds.isNotEmpty() && !isWorking,
@@ -388,14 +355,14 @@ fun GradeExportSheet(
                     modifier = Modifier
                         .weight(1.3f)
                         .height(50.dp)
-                        .testTag("export_png_share_button")
+                        .testTag("export_png_download_button")
                 ) {
                     if (isWorking) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("PNG Cijferkaart", fontWeight = FontWeight.Bold)
+                        Text("PNG downloaden", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -407,7 +374,7 @@ fun GradeExportSheet(
             title = "9:16 Cijfer Story",
             pngFile = storyPngFile,
             isGenerating = isStoryGenerating,
-            shareChooserTitle = "Deel 9:16 Story Kaart",
+            downloadFileName = "AgendaPlus_Cijfer_Story.png",
             onDismiss = { showStoryPreview = false }
         )
     }

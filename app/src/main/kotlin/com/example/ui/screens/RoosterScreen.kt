@@ -581,9 +581,9 @@ fun RoosterScreen(
                         .height(40.dp)
                         .testTag("rooster_share_button")
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = "Deel Rooster", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Download, contentDescription = "Download rooster", modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Deel Rooster")
+                    Text("Rooster downloaden")
                 }
                 FilledTonalButton(
                     onClick = {
@@ -1062,12 +1062,12 @@ fun RoosterScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Deel Rooster",
+                    text = "Rooster downloaden",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Kies hoe je het rooster wilt delen of exporteren",
+                    text = "Kies wat je wilt downloaden of opslaan",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1094,7 +1094,7 @@ fun RoosterScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Exporteer Rooster als PNG",
+                                text = "Download rooster als PNG",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1129,12 +1129,12 @@ fun RoosterScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Deel Dag / Proefwerkweek 9:16 Story",
+                                text = "Download dag / proefwerkweek 9:16 Story",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Volledige 1080x1920 poster voor TikTok, Insta of WhatsApp Status",
+                                text = "Volledige 1080x1920 poster om op te slaan",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1142,7 +1142,7 @@ fun RoosterScreen(
                     }
                 }
 
-                // 3. Deel als tekst
+                // 3. Kopieer als tekst
                 Surface(
                     shape = appInnerCardShape(standard = 16.dp, nothing = 16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1204,12 +1204,12 @@ fun RoosterScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Deel als tekst (Kopieer naar klembord)",
+                                text = "Kopieer rooster als tekst",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Eenvoudig tekstbericht voor WhatsApp of chats",
+                                text = "Zet je rooster als tekst op het klembord",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1294,10 +1294,10 @@ fun RoosterScreen(
         }
 
         ImageExportPreviewDialog(
-            title = "Rooster PNG Export",
+            title = "Rooster PNG",
             pngFile = roosterPngFile,
             isGenerating = isRoosterGenerating,
-            shareChooserTitle = "Deel Rooster PNG",
+            downloadFileName = "AgendaPlus_Rooster.png",
             onDismiss = { showRoosterPngDialog = false },
             controlsContent = {
                 Text(
@@ -1395,7 +1395,7 @@ fun RoosterScreen(
             title = if (storyMode == DayStoryMode.TODAY_SCHEDULE) "Mijn Dag 9:16 Story" else "Proefwerkweek 9:16 Story",
             pngFile = storyPngFile,
             isGenerating = isStoryGenerating,
-            shareChooserTitle = "Deel Story",
+            downloadFileName = if (storyMode == DayStoryMode.TODAY_SCHEDULE) "AgendaPlus_MijnDag_Story.png" else "AgendaPlus_Proefwerkweek_Story.png",
             onDismiss = { showStoryDialog = false },
             controlsContent = {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

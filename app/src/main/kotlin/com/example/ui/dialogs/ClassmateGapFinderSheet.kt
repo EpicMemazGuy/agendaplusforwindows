@@ -164,7 +164,7 @@ fun ClassmateGapFinderSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Privacy-veilig: deelt alleen jouw bijnaam en ${myGapSlots.size} vrije/uitgevallen uren (AES-256). Nooit cijfers, huiswerk of docenten.",
+                        text = "Privacy-veilig: bevat alleen jouw bijnaam en ${myGapSlots.size} vrije/uitgevallen uren (AES-256). Nooit cijfers, huiswerk of docenten.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -183,7 +183,7 @@ fun ClassmateGapFinderSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "1. Deel jouw tussenuur-link",
+                        text = "1. Maak jouw tussenuur-link",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -227,9 +227,9 @@ fun ClassmateGapFinderSheet(
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                         } else {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Genereer & Deel Tussenuur Link", fontWeight = FontWeight.Bold)
+                            Text("Genereer tussenuur-link", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -260,16 +260,6 @@ fun ClassmateGapFinderSheet(
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = "Kopieer link")
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val shareText = "Check wanneer we tegelijk tussenuur of uitval hebben in Agenda+:\n$uri"
-                                        DesktopPlatform.copyToClipboard(shareText)
-                                        DesktopSnackbar.show("Deeltekst gekopieerd naar klembord.")
-                                    },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Icon(Icons.Default.IosShare, contentDescription = "Deel via app")
                                 }
                             }
                         }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -37,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +50,9 @@ import com.example.ui.components.appSheetContainerColor
 import com.example.ui.components.appSheetShape
 import com.example.ui.components.nothingCardBorder
 import com.example.util.GradeExporter
-import com.example.util.StoryAndScheduleExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,11 +61,12 @@ fun ImageExportPreviewDialog(
     title: String,
     pngFile: File?,
     isGenerating: Boolean = false,
-    shareChooserTitle: String = "Deel afbeelding",
+    downloadFileName: String = "AgendaPlus_afbeelding.png",
     onDismiss: () -> Unit,
     controlsContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    val context = DesktopApp.context
+    val scope = rememberCoroutineScope()
+    var isSaving by remember(pngFile) { mutableStateOf(false) }
     var saveFeedback by remember(pngFile) { mutableStateOf<String?>(null) }
 
     val previewBitmap = remember(pngFile?.absolutePath) {
@@ -173,56 +175,43 @@ fun ImageExportPreviewDialog(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        val file = pngFile ?: return@OutlinedButton
-                        val result = StoryAndScheduleExporter.savePngToGallery(
-                            context = context,
-                            pngFile = file,
-                            displayName = file.nameWithoutExtension
-                        )
-                        result.onSuccess {
-                            saveFeedback = "Opgeslagen in Afbeeldingen (Pictures\\Agenda+)"
-                        }.onFailure { err ->
-                            saveFeedback = err.message ?: "Opslaan mislukt."
+            Button(
+                onClick = {
+                    val file = pngFile ?: return@Button
+                    scope.launch {
+                        isSaving = true
+                        val result = withContext(Dispatchers.IO) {
+                            GradeExporter.saveFileWithDialog(
+                                file = file,
+                                dialogTitle = "PNG downloaden",
+                                defaultName = downloadFileName
+                            )
                         }
-                    },
-                    enabled = pngFile != null && !isGenerating,
-                    shape = appButtonShape(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("export_save_gallery_button")
-                ) {
+                        isSaving = false
+                        when (result) {
+                            true -> saveFeedback = "Opgeslagen: $downloadFileName"
+                            false -> saveFeedback = "Opslaan mislukt."
+                            null -> Unit
+                        }
+                    }
+                },
+                enabled = pngFile != null && !isGenerating && !isSaving,
+                shape = appButtonShape(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("export_download_png_button")
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Opslaan", maxLines = 1)
-                }
-
-                Button(
-                    onClick = {
-                        val file = pngFile ?: return@Button
-                        GradeExporter.shareFileViaProvider(
-                            context = context,
-                            file = file,
-                            mimeType = "image/png",
-                            chooserTitle = shareChooserTitle
-                        )
-                    },
-                    enabled = pngFile != null && !isGenerating,
-                    shape = appButtonShape(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("export_share_png_button")
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Deel PNG", maxLines = 1)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Downloaden", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))

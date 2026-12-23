@@ -473,6 +473,12 @@ private fun WindowScope.AgendaDesktopApp(
                                         onToggleTask = { id -> vm.toggleTask(id) },
                                         onDismissNavPrompt = { vm.dismissNavPrompt() },
                                         onOpenTodayModifySheet = { vm.openTodayModifySheet() },
+                                        onMoveTodayBlockTo = { type, targetType, placeAfter ->
+                                            vm.moveTodayBlockTo(type, targetType, placeAfter)
+                                        },
+                                        onMoveQuickShortcutTo = { shortcutId, targetId, placeAfter ->
+                                            vm.moveQuickShortcutTo(shortcutId, targetId, placeAfter)
+                                        },
                                         onSetBusLine = { line, lat, lon -> vm.setBusLineAndTrack(line, lat, lon) },
                                         onRefreshBusTracking = { lat, lon -> vm.refreshBusTracking(lat, lon) },
                                         onSelectCommuteMode = { modeId, lat, lon -> vm.selectCommuteMode(modeId, lat, lon) },

@@ -4,7 +4,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,13 +29,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
 import com.example.desktop.DesktopApp
+import com.example.desktop.DesktopSnackbar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,11 +64,16 @@ import com.example.ui.theme.LocalDarkThemeActive
 import com.example.ui.theme.LocalMetroAccent
 import com.example.util.GradeExporter
 import com.example.util.StoryAndScheduleExporter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 
 @Composable
@@ -252,6 +271,8 @@ private fun GradeRevealedCelebrationCard(
 ) {
     val context = DesktopApp.context
     val haptics = rememberAgendaHaptics()
+    val scope = rememberCoroutineScope()
+    var isSaving by remember { mutableStateOf(false) }
     val isDarkMode = LocalDarkThemeActive.current
     val dynamicPrimary = MaterialTheme.colorScheme.primary
     val primaryRarity = gradeRarityColor(grade.score)
@@ -333,35 +354,46 @@ private fun GradeRevealedCelebrationCard(
                             (dynamicPrimary.green * 255).toInt(),
                             (dynamicPrimary.blue * 255).toInt()
                         )
-                        val file = StoryAndScheduleExporter.renderGradeStoryPng(
-                            context = context,
-                            grade = grade,
-                            subjectAverage = null,
-                            overallAverage = null,
-                            studentName = studentName,
-                            customizationState = customizationState,
-                            themeStyle = appThemeStyle,
-                            axolaTheme = axolaCustomTheme,
-                            metroAccent = metroAccent,
-                            isDarkMode = isDarkMode,
-                            dynamicPrimaryArgb = primaryArgb
-                        )
-                        GradeExporter.shareFileViaProvider(
-                            context = context,
-                            file = file,
-                            mimeType = "image/png",
-                            chooserTitle = "Deel 9:16 Cijfer Story"
-                        )
+                        scope.launch {
+                            isSaving = true
+                            val result = withContext(Dispatchers.IO) {
+                                val file = StoryAndScheduleExporter.renderGradeStoryPng(
+                                    context = context,
+                                    grade = grade,
+                                    subjectAverage = null,
+                                    overallAverage = null,
+                                    studentName = studentName,
+                                    customizationState = customizationState,
+                                    themeStyle = appThemeStyle,
+                                    axolaTheme = axolaCustomTheme,
+                                    metroAccent = metroAccent,
+                                    isDarkMode = isDarkMode,
+                                    dynamicPrimaryArgb = primaryArgb
+                                )
+                                GradeExporter.saveFileWithDialog(
+                                    file = file,
+                                    dialogTitle = "Story downloaden",
+                                    defaultName = "AgendaPlus_Cijfer_Story.png"
+                                )
+                            }
+                            isSaving = false
+                            when (result) {
+                                true -> DesktopSnackbar.show("Story opgeslagen")
+                                false -> DesktopSnackbar.show("Opslaan van story mislukt")
+                                null -> Unit
+                            }
+                        }
                     },
+                    enabled = !isSaving,
                     shape = RoundedCornerShape(percent = 50),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("unboxing_share_story_button")
+                        .testTag("unboxing_download_story_button")
                 ) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("9:16 Story", fontWeight = FontWeight.Bold)
+                    Text("Story downloaden", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
 
                 FilledTonalButton(
@@ -372,30 +404,41 @@ private fun GradeRevealedCelebrationCard(
                             (dynamicPrimary.green * 255).toInt(),
                             (dynamicPrimary.blue * 255).toInt()
                         )
-                        val file = GradeExporter.renderSingleGradeUnboxingCardPng(
-                            context = context,
-                            grade = grade,
-                            studentName = studentName,
-                            appThemeStyle = appThemeStyle,
-                            isDarkMode = isDarkMode,
-                            dynamicPrimaryArgb = primaryArgb
-                        )
-                        GradeExporter.shareFileViaProvider(
-                            context = context,
-                            file = file,
-                            mimeType = "image/png",
-                            chooserTitle = "Deel Cijferkaart"
-                        )
+                        scope.launch {
+                            isSaving = true
+                            val result = withContext(Dispatchers.IO) {
+                                val file = GradeExporter.renderSingleGradeUnboxingCardPng(
+                                    context = context,
+                                    grade = grade,
+                                    studentName = studentName,
+                                    appThemeStyle = appThemeStyle,
+                                    isDarkMode = isDarkMode,
+                                    dynamicPrimaryArgb = primaryArgb
+                                )
+                                GradeExporter.saveFileWithDialog(
+                                    file = file,
+                                    dialogTitle = "Cijferkaart downloaden",
+                                    defaultName = "AgendaPlus_Cijferkaart.png"
+                                )
+                            }
+                            isSaving = false
+                            when (result) {
+                                true -> DesktopSnackbar.show("Cijferkaart opgeslagen")
+                                false -> DesktopSnackbar.show("Opslaan van cijferkaart mislukt")
+                                null -> Unit
+                            }
+                        }
                     },
+                    enabled = !isSaving,
                     shape = RoundedCornerShape(percent = 50),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("unboxing_share_card_button")
+                        .testTag("unboxing_download_card_button")
                 ) {
-                    Icon(Icons.Default.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Cijferkaart", fontWeight = FontWeight.Bold)
+                    Text("Kaart downloaden", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 
@@ -763,124 +806,938 @@ private fun PenaltiesMinigame(
     }
 }
 
+private enum class UltimateGradeStage { PACK, FLASH, TUNNEL, REVEAL }
+
 @Composable
 private fun UltimateGradeMinigame(
     grade: GradeItem,
     onRevealed: () -> Unit
 ) {
-    var stage by remember(grade.id) { mutableIntStateOf(0) }
-    val flareProgress = remember(grade.id) { Animatable(0f) }
-
-    LaunchedEffect(grade.id) {
-        stage = 0
-        flareProgress.snapTo(0f)
-        flareProgress.animateTo(1f, tween(900))
-        stage = 1
-        delay(850)
-        stage = 2
-        delay(900)
-        onRevealed()
-    }
+    var stage by remember(grade.id) { mutableStateOf(UltimateGradeStage.PACK) }
+    val flashProgress = remember(grade.id) { Animatable(0f) }
+    val tunnelProgress = remember(grade.id) { Animatable(0f) }
+    val revealNumber = remember(grade.id) { Animatable(0f) }
+    val revealScale = remember(grade.id) { Animatable(0.78f) }
+    val revealAppear = remember(grade.id) { Animatable(0f) }
+    val haptics = rememberAgendaHaptics()
 
     val rarity = gradeRarityColor(grade.score)
     val secondary = gradeRaritySecondaryColor(grade.score)
+    val subjectUpper = grade.subjectName.uppercase()
+    val weightText = if (abs(grade.weight - grade.weight.toInt()) < 0.001) {
+        grade.weight.toInt().toString()
+    } else {
+        String.format(Locale.US, "%.1f", grade.weight)
+    }
+    val descUpper = grade.description.trim().uppercase()
+    val rarityLabel = gradeRarityLabel(grade.score)
+
+    val infinite = rememberInfiniteTransition(label = "ultimate_pack_idle")
+    val packBob by infinite.animateFloat(
+        initialValue = -5f,
+        targetValue = 5f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "ultimate_pack_bob"
+    )
+    val packShine by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
+        label = "ultimate_pack_shine"
+    )
+    val glowPulse by infinite.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "ultimate_pack_glow"
+    )
+
+    LaunchedEffect(stage) {
+        when (stage) {
+            UltimateGradeStage.PACK -> Unit
+            UltimateGradeStage.FLASH -> {
+                haptics.tick()
+                flashProgress.snapTo(0f)
+                flashProgress.animateTo(1f, tween(760, easing = CubicBezierEasing(0.25f, 0.75f, 0.35f, 1f)))
+                stage = UltimateGradeStage.TUNNEL
+            }
+            UltimateGradeStage.TUNNEL -> {
+                haptics.celebrationOrAlert()
+                tunnelProgress.snapTo(0f)
+                tunnelProgress.animateTo(1f, tween(3600, easing = CubicBezierEasing(0.28f, 0.10f, 0.24f, 1f)))
+                stage = UltimateGradeStage.REVEAL
+            }
+            UltimateGradeStage.REVEAL -> {
+                haptics.confirm()
+                val startScore = (grade.score - 2.2).coerceAtLeast(1.0).toFloat()
+                revealNumber.snapTo(startScore)
+                revealScale.snapTo(0.78f)
+                revealAppear.snapTo(0f)
+                val popJob = launch {
+                    revealScale.animateTo(1.05f, tween(280, easing = FastOutSlowInEasing))
+                    revealScale.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 280f))
+                }
+                val appearJob = launch {
+                    revealAppear.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                }
+                revealNumber.animateTo(
+                    targetValue = grade.score.toFloat(),
+                    animationSpec = tween(1550, easing = CubicBezierEasing(0.12f, 0.72f, 0.22f, 1f))
+                )
+                popJob.join()
+                appearJob.join()
+                delay(1000)
+                onRevealed()
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(220.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFF0A0A10))
-            .testTag("minigame_ultimate_grade"),
-        contentAlignment = Alignment.Center
+            .height(380.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF050912))
+            .testTag("minigame_ultimate_grade")
     ) {
-        val fp = flareProgress.value
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // Walkout tunnel beams
-            val center = Offset(size.width / 2f, size.height * 0.48f)
-            val beamCount = 8
-            for (i in 0 until beamCount) {
-                val angle = (i - beamCount / 2f) * 0.25f
-                val endX = center.x + kotlin.math.sin(angle) * size.width * 0.7f * fp
-                val endY = center.y - kotlin.math.cos(angle) * size.height * 0.85f * fp
-                drawLine(
-                    color = rarity.copy(alpha = 0.28f),
-                    start = center,
-                    end = Offset(endX, endY),
-                    strokeWidth = 28f
+        when (stage) {
+            UltimateGradeStage.PACK -> {
+                UltimatePackStage(
+                    subjectUpper = subjectUpper,
+                    weightText = weightText,
+                    rarity = rarity,
+                    packBob = packBob,
+                    packShine = packShine,
+                    glowPulse = glowPulse,
+                    onOpen = {
+                        haptics.tick()
+                        stage = UltimateGradeStage.FLASH
+                    }
                 )
             }
-
-            // Shield outline
-            if (stage >= 1) {
-                val w = 130.dp.toPx()
-                val h = 152.dp.toPx()
-                val left = center.x - w / 2f
-                val top = center.y - h / 2f
-                val path = Path().apply {
-                    moveTo(center.x, top)
-                    lineTo(left + w, top + h * 0.18f)
-                    lineTo(left + w * 0.88f, top + h * 0.76f)
-                    lineTo(center.x, top + h)
-                    lineTo(left + w * 0.12f, top + h * 0.76f)
-                    lineTo(left, top + h * 0.18f)
-                    close()
-                }
-                drawPath(
-                    path = path,
-                    brush = Brush.verticalGradient(listOf(rarity, secondary))
+            UltimateGradeStage.FLASH -> {
+                UltimateFlashStage(
+                    rarity = rarity,
+                    progress = flashProgress.value,
+                    packShine = packShine,
+                    glowPulse = glowPulse
                 )
-                drawPath(
-                    path = path,
-                    color = Color.White.copy(alpha = 0.85f),
-                    style = Stroke(width = 3.dp.toPx())
+            }
+            UltimateGradeStage.TUNNEL -> {
+                UltimateTunnelStage(
+                    subjectUpper = subjectUpper,
+                    weightText = weightText,
+                    descUpper = descUpper,
+                    rarityLabel = rarityLabel,
+                    rarity = rarity,
+                    secondary = secondary,
+                    progress = tunnelProgress.value
+                )
+            }
+            UltimateGradeStage.REVEAL -> {
+                UltimateRevealStage(
+                    subjectUpper = subjectUpper,
+                    weightText = weightText,
+                    descUpper = descUpper,
+                    rarityLabel = rarityLabel,
+                    rarity = rarity,
+                    secondary = secondary,
+                    number = revealNumber.value,
+                    scale = revealScale.value,
+                    appear = revealAppear.value
                 )
             }
         }
+    }
+}
 
+@Composable
+private fun UltimatePackStage(
+    subjectUpper: String,
+    weightText: String,
+    rarity: Color,
+    packBob: Float,
+    packShine: Float,
+    glowPulse: Float,
+    onOpen: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(onClick = onOpen)
+            .testTag("ultimate_open_pack"),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawUltimatePackBackdrop(rarity, glowPulse)
+        }
         Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 16.dp, horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(16.dp)
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            when (stage) {
-                0 -> {
+            Text(
+                text = "AGENDA+ ULTIMATE GRADE",
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 3.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.62f)
+            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    translationY = packBob
+                    val s = 0.96f + 0.04f * glowPulse
+                    scaleX = s
+                    scaleY = s
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                UltimatePackArt(
+                    packShine = packShine,
+                    modifier = Modifier.size(width = 176.dp, height = 250.dp)
+                )
+                Column(
+                    modifier = Modifier.width(128.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        text = "WALKOUT WORDT GESTART...",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        text = "CIJFERPAK",
+                        fontSize = 9.sp,
+                        letterSpacing = 2.4.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB9DCFF)
                     )
-                }
-                1 -> {
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = grade.subjectName.uppercase(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "WEGING ${grade.weight}X",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                }
-                else -> {
-                    Text(
-                        text = String.format(Locale.US, "%.1f", grade.score),
+                        text = "A+",
                         fontSize = 48.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
+                        style = TextStyle(shadow = Shadow(color = Color(0xFF06275C).copy(alpha = 0.5f), blurRadius = 12f))
                     )
                     Text(
-                        text = grade.subjectName,
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "LEERLING",
+                        fontSize = 13.sp,
+                        letterSpacing = 2.6.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "ULTIMATE GRADE",
+                        fontSize = 8.sp,
+                        letterSpacing = 1.7.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFB9DCFF).copy(alpha = 0.85f)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "KLIK OM HET PAK TE OPENEN",
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 2.2.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White.copy(alpha = 0.9f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "$subjectUpper • Weging ${weightText}x",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.5f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UltimatePackArt(
+    packShine: Float,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        drawUltimatePack(packShine)
+    }
+}
+
+@Composable
+private fun UltimateFlashStage(
+    rarity: Color,
+    progress: Float,
+    packShine: Float,
+    glowPulse: Float
+) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawUltimatePackBackdrop(rarity, glowPulse)
+            val c = Offset(size.width / 2f, size.height * 0.5f)
+            val maxLen = size.maxDimension * (0.2f + 0.75f * progress)
+            for (i in 0 until 12) {
+                val angle = (i / 12f) * (2f * PI.toFloat())
+                val end = c + Offset(cos(angle) * maxLen, sin(angle) * maxLen)
+                drawLine(
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color(0xFF9FD4FF).copy(alpha = 0.55f * progress),
+                            Color.Transparent
+                        ),
+                        start = c,
+                        end = end
+                    ),
+                    start = c,
+                    end = end,
+                    strokeWidth = 5.dp.toPx() * (1f + progress)
+                )
+            }
+            val flareRadius = size.maxDimension * (0.16f + 0.55f * progress)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.8f * progress),
+                        Color(0xFF62B8FF).copy(alpha = 0.35f * progress),
+                        Color.Transparent
+                    ),
+                    center = c,
+                    radius = flareRadius
+                ),
+                radius = flareRadius,
+                center = c
+            )
+        }
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val s = 1f + 2.5f * progress * progress
+                scaleX = s
+                scaleY = s
+                alpha = 1f - 0.25f * progress
+                translationY = -progress * 14f
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            UltimatePackArt(
+                packShine = packShine,
+                modifier = Modifier.size(width = 176.dp, height = 250.dp)
+            )
+            Column(
+                modifier = Modifier.width(128.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("CIJFERPAK", fontSize = 9.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB9DCFF))
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("A+", fontSize = 48.sp, fontWeight = FontWeight.Black, color = Color.White)
+                Text("LEERLING", fontSize = 13.sp, letterSpacing = 2.6.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Spacer(modifier = Modifier.height(30.dp))
+                Text("ULTIMATE GRADE", fontSize = 8.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF7FAFF).copy(alpha = 0.85f))
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White.copy(alpha = (progress * progress).coerceIn(0f, 1f)))
+        )
+    }
+}
+
+@Composable
+private fun UltimateTunnelStage(
+    subjectUpper: String,
+    weightText: String,
+    descUpper: String,
+    rarityLabel: String,
+    rarity: Color,
+    secondary: Color,
+    progress: Float
+) {
+    val subjectFontSize = when {
+        subjectUpper.length <= 9 -> 100.sp
+        subjectUpper.length <= 16 -> 86.sp
+        subjectUpper.length <= 24 -> 58.sp
+        else -> 42.sp
+    }
+    val outlineWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 2.2.dp.toPx() }
+    val lineHeight = subjectFontSize * 0.9f
+    val fillStyle = TextStyle(
+        fontSize = subjectFontSize,
+        fontWeight = FontWeight.Black,
+        letterSpacing = 2.sp,
+        lineHeight = lineHeight,
+        color = Color.White.copy(alpha = 0.10f)
+    )
+    val outlineStyle = TextStyle(
+        fontSize = subjectFontSize,
+        fontWeight = FontWeight.Black,
+        letterSpacing = 2.sp,
+        lineHeight = lineHeight,
+        drawStyle = Stroke(width = outlineWidth)
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        val p = progress
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawUltimateTunnel(p, rarity, secondary)
+        }
+        val textAlpha = ((p - 0.05f) / 0.10f).coerceIn(0f, 1f)
+        val zoom = 0.88f + 0.16f * p
+        val glitch = (((p - 0.54f) / 0.07f).coerceIn(0f, 1f) * (1f - ((p - 0.72f) / 0.08f).coerceIn(0f, 1f)))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 16.dp, horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = rarity.copy(alpha = 0.18f),
+                border = BorderStroke(1.dp, rarity.copy(alpha = 0.55f))
+            ) {
+                Text(
+                    text = rarityLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 1.8.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = rarity,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    alpha = textAlpha
+                },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "WEGING ${weightText}X",
+                    fontSize = 22.sp,
+                    letterSpacing = 3.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFEAF3FF).copy(alpha = 0.94f),
+                    style = TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.6f), blurRadius = 12f))
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = subjectUpper,
+                        style = fillStyle,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
+                    if (glitch > 0.01f) {
+                        Text(
+                            text = subjectUpper,
+                            style = outlineStyle,
+                            color = Color(0xFF45D7FF).copy(alpha = 0.38f * glitch),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            modifier = Modifier.graphicsLayer { translationX = -4.dp.toPx() * glitch }
+                        )
+                        Text(
+                            text = subjectUpper,
+                            style = outlineStyle,
+                            color = Color(0xFFFF5577).copy(alpha = 0.32f * glitch),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            modifier = Modifier.graphicsLayer { translationX = 4.dp.toPx() * glitch }
+                        )
+                    }
+                    Text(
+                        text = subjectUpper,
+                        style = outlineStyle,
+                        color = Color.White.copy(alpha = 0.94f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                if (descUpper.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFFFC107).copy(alpha = 0.15f),
+                        border = BorderStroke(1.dp, Color(0xFFFFC107).copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = descUpper,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.8.sp,
+                            color = Color(0xFFFFD54F),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UltimateRevealStage(
+    subjectUpper: String,
+    weightText: String,
+    descUpper: String,
+    rarityLabel: String,
+    rarity: Color,
+    secondary: Color,
+    number: Float,
+    scale: Float,
+    appear: Float
+) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(size.width / 2f, size.height * 0.47f)
+            drawRect(Color(0xFF050608))
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(
+                        rarity.copy(alpha = 0.22f * appear),
+                        secondary.copy(alpha = 0.09f * appear),
+                        Color.Transparent
+                    ),
+                    center = c,
+                    radius = size.minDimension * 0.66f
+                ),
+                radius = size.minDimension * 0.66f,
+                center = c
+            )
+            for (i in 0 until 3) {
+                val ringP = ((appear * 1.3f + i * 0.27f) % 1f)
+                drawCircle(
+                    color = rarity.copy(alpha = (0.18f * (1f - ringP)).coerceIn(0f, 1f)),
+                    radius = size.minDimension * (0.12f + ringP * 0.45f),
+                    center = c,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            val rnd = Random(9001)
+            for (i in 0 until 56) {
+                val angle = rnd.nextFloat() * 2f * PI.toFloat()
+                val radius = (0.18f + rnd.nextFloat() * 0.5f) * size.minDimension * (0.86f + 0.14f * appear)
+                val alpha = ((0.25f + 0.55f * appear) * (0.35f + rnd.nextFloat() * 0.65f)).coerceIn(0f, 0.88f)
+                val col = if (i % 5 == 0) rarity else Color.White
+                drawCircle(
+                    color = col.copy(alpha = alpha),
+                    radius = (0.7f + rnd.nextFloat() * 1.7f).dp.toPx(),
+                    center = c + Offset(cos(angle) * radius, sin(angle) * radius * 0.7f)
+                )
+            }
+            val lineStart = Offset(size.width * 0.14f, c.y)
+            val lineEnd = Offset(size.width * 0.86f, c.y)
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.32f * appear),
+                        rarity.copy(alpha = 0.26f * appear),
+                        Color.Transparent
+                    ),
+                    startX = lineStart.x,
+                    endX = lineEnd.x
+                ),
+                start = lineStart,
+                end = lineEnd,
+                strokeWidth = 1.5.dp.toPx()
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "JOUW CIJFER",
+                style = MaterialTheme.typography.labelMedium,
+                letterSpacing = 4.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.58f * appear)
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = appear
+                }
+            ) {
+                val numberText = String.format(Locale.US, "%.1f", number)
+                Text(
+                    text = numberText,
+                    fontSize = 118.sp,
+                    fontWeight = FontWeight.Black,
+                    color = rarity.copy(alpha = 0.28f),
+                    style = TextStyle(shadow = Shadow(color = rarity.copy(alpha = 0.9f), blurRadius = 46f))
+                )
+                Text(
+                    text = numberText,
+                    fontSize = 118.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFF7FAFF),
+                    style = TextStyle(shadow = Shadow(color = rarity.copy(alpha = 0.85f), blurRadius = 30f))
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subjectUpper,
+                fontSize = 23.sp,
+                letterSpacing = 3.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.86f * appear),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                lineHeight = 27.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = rarity.copy(alpha = 0.14f * appear),
+                border = BorderStroke(1.dp, rarity.copy(alpha = 0.5f * appear))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = rarityLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.4.sp,
+                        color = rarity.copy(alpha = appear)
+                    )
+                    Text("•", color = Color.White.copy(alpha = 0.35f * appear))
+                    Text(
+                        text = "WEGING ${weightText}X",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.1.sp,
+                        color = Color.White.copy(alpha = 0.82f * appear)
+                    )
+                    if (descUpper.isNotBlank()) {
+                        Text("•", color = Color.White.copy(alpha = 0.35f * appear))
+                        Text(
+                            text = descUpper,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.1.sp,
+                            color = Color(0xFFFFD54F).copy(alpha = appear),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        if (appear < 1f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = ((1f - appear).coerceIn(0f, 1f)) * 0.95f))
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawUltimatePackBackdrop(rarity: Color, pulse: Float) {
+    drawRect(
+        brush = Brush.verticalGradient(
+            listOf(Color(0xFF061021), Color(0xFF081A36), Color(0xFF030811))
+        )
+    )
+    val c = Offset(size.width * 0.5f, size.height * 0.48f)
+    drawRect(
+        brush = Brush.radialGradient(
+            listOf(
+                Color(0xFF1C5AA6).copy(alpha = 0.55f * pulse),
+                Color(0xFF0B2447).copy(alpha = 0.30f),
+                Color.Transparent
+            ),
+            center = c,
+            radius = size.maxDimension * 0.55f
+        )
+    )
+    val arc = Path().apply {
+        moveTo(0f, size.height * 0.94f)
+        quadraticBezierTo(size.width * 0.5f, size.height * 1.04f, size.width, size.height * 0.92f)
+    }
+    drawPath(arc, color = Color(0xFF46AAFF).copy(alpha = 0.36f), style = Stroke(width = 2.dp.toPx()))
+    val arc2 = Path().apply {
+        moveTo(0f, size.height * 0.975f)
+        quadraticBezierTo(size.width * 0.5f, size.height * 1.07f, size.width, size.height * 0.955f)
+    }
+    drawPath(arc2, color = Color(0xFF2D7BD6).copy(alpha = 0.25f), style = Stroke(width = 1.5.dp.toPx()))
+    val rnd = Random(77)
+    for (i in 0 until 36) {
+        val x = rnd.nextFloat() * size.width
+        val y = rnd.nextFloat() * size.height * 0.9f
+        val alpha = (0.12f + rnd.nextFloat() * 0.35f) * pulse
+        drawCircle(
+            color = Color.White.copy(alpha = alpha),
+            radius = (0.6f + rnd.nextFloat() * 1.7f).dp.toPx(),
+            center = Offset(x, y)
+        )
+    }
+    drawOval(
+        brush = Brush.radialGradient(
+            listOf(rarity.copy(alpha = 0.20f * pulse), Color.Transparent),
+            center = Offset(size.width * 0.5f, size.height * 0.88f),
+            radius = size.width * 0.35f
+        ),
+        topLeft = Offset(size.width * 0.25f, size.height * 0.80f),
+        size = Size(size.width * 0.5f, size.height * 0.18f)
+    )
+}
+
+private fun DrawScope.drawUltimatePack(packShine: Float) {
+    val w = size.width
+    val h = size.height
+    val left = w * 0.10f
+    val right = w * 0.90f
+    val top = h * 0.055f
+    val bottom = h * 0.945f
+    val sealH = h * 0.062f
+    val corner = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(
+                Color(0xFF4AAEFF).copy(alpha = 0.38f),
+                Color(0xFF1466D8).copy(alpha = 0.14f),
+                Color.Transparent
+            ),
+            center = center,
+            radius = w * 0.78f
+        ),
+        radius = w * 0.78f,
+        center = center
+    )
+
+    val bodyPath = Path().apply {
+        addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(left, top, right, bottom), corner))
+    }
+    drawPath(
+        path = bodyPath,
+        brush = Brush.linearGradient(
+            listOf(Color(0xFF5CC0FF), Color(0xFF1374E8), Color(0xFF0A4DB3), Color(0xFF07358A)),
+            start = Offset(left, top),
+            end = Offset(right, bottom)
+        )
+    )
+
+    drawRect(color = Color(0xFF032B66).copy(alpha = 0.34f), topLeft = Offset(left, top), size = Size(w * 0.055f, bottom - top))
+    drawRect(color = Color(0xFF032B66).copy(alpha = 0.28f), topLeft = Offset(right - w * 0.055f, top), size = Size(w * 0.055f, bottom - top))
+
+    val leftPanel = Path().apply {
+        moveTo(left + w * 0.055f, top)
+        lineTo(left + w * 0.20f, top)
+        lineTo(left + w * 0.11f, bottom)
+        lineTo(left + w * 0.055f, bottom)
+        close()
+    }
+    drawPath(leftPanel, color = Color.White.copy(alpha = 0.10f))
+    val rightPanel = Path().apply {
+        moveTo(right - w * 0.055f, top)
+        lineTo(right - w * 0.18f, top)
+        lineTo(right - w * 0.10f, bottom)
+        lineTo(right - w * 0.055f, bottom)
+        close()
+    }
+    drawPath(rightPanel, color = Color(0xFF001E4D).copy(alpha = 0.22f))
+
+    val sealBrush = Brush.verticalGradient(listOf(Color(0xFF8ED5FF), Color(0xFF1D7DE8), Color(0xFF0A52BE)))
+    drawRoundRect(brush = sealBrush, topLeft = Offset(left - w * 0.015f, top), size = Size(right - left + w * 0.03f, sealH), cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()))
+    drawRoundRect(brush = sealBrush, topLeft = Offset(left - w * 0.015f, bottom - sealH), size = Size(right - left + w * 0.03f, sealH), cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()))
+    val crimpCount = 18
+    for (i in 0..crimpCount) {
+        val x = left - w * 0.01f + (right - left + w * 0.02f) * (i / crimpCount.toFloat())
+        drawLine(Color(0xFF06367F).copy(alpha = 0.42f), Offset(x, top + 2.dp.toPx()), Offset(x, top + sealH - 2.dp.toPx()), strokeWidth = 1.dp.toPx())
+        drawLine(Color(0xFF06367F).copy(alpha = 0.42f), Offset(x, bottom - sealH + 2.dp.toPx()), Offset(x, bottom - 2.dp.toPx()), strokeWidth = 1.dp.toPx())
+    }
+
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.20f),
+        topLeft = Offset(left + w * 0.10f, top + sealH + h * 0.035f),
+        size = Size((right - left) - w * 0.20f, (bottom - top) - sealH * 2f - h * 0.07f),
+        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+        style = Stroke(width = 1.2.dp.toPx())
+    )
+    val ringCenter = Offset(center.x, top + h * 0.70f)
+    drawCircle(Color.White.copy(alpha = 0.22f), radius = w * 0.16f, center = ringCenter, style = Stroke(width = 1.4.dp.toPx()))
+    drawCircle(Color.White.copy(alpha = 0.20f), radius = w * 0.025f, center = ringCenter)
+
+    clipPath(bodyPath) {
+        val bandWidth = w * 0.24f
+        val bandX = left - w * 0.45f + (w * 1.9f) * packShine
+        val band = Path().apply {
+            moveTo(bandX, top)
+            lineTo(bandX + bandWidth, top)
+            lineTo(bandX + bandWidth - h * 0.20f, bottom)
+            lineTo(bandX - h * 0.20f, bottom)
+            close()
+        }
+        drawPath(
+            path = band,
+            brush = Brush.horizontalGradient(
+                listOf(Color.Transparent, Color.White.copy(alpha = 0.34f), Color.Transparent),
+                startX = bandX - h * 0.2f,
+                endX = bandX + bandWidth
+            )
+        )
+    }
+
+    drawPath(bodyPath, color = Color.White.copy(alpha = 0.38f), style = Stroke(width = 1.5.dp.toPx()))
+}
+
+private fun DrawScope.drawUltimateTunnel(p: Float, rarity: Color, secondary: Color) {
+    val w = size.width
+    val h = size.height
+    val c = Offset(w / 2f, h * 0.5f)
+    val maxR = hypot(w, h) * 0.55f
+
+    drawRect(
+        brush = Brush.radialGradient(
+            listOf(Color(0xFF343842).copy(alpha = 0.95f), Color(0xFF16181E), Color(0xFF06070A)),
+            center = c,
+            radius = size.maxDimension * 0.85f
+        )
+    )
+
+    val corners = listOf(Offset(0f, 0f), Offset(w, 0f), Offset(0f, h), Offset(w, h))
+    for ((idx, corner) in corners.withIndex()) {
+        val dir = corner - c
+        val start = c + dir * 0.02f
+        val end = c + dir * (0.85f + 0.3f * p)
+        val beamColor = if (idx >= 2) Color.White else Color(0xFFE6EEF8)
+        drawLine(
+            brush = Brush.linearGradient(
+                listOf(
+                    beamColor.copy(alpha = 0.0f),
+                    beamColor.copy(alpha = 0.14f + 0.26f * p),
+                    beamColor.copy(alpha = 0.42f)
+                ),
+                start = c,
+                end = end
+            ),
+            start = start,
+            end = end,
+            strokeWidth = (w * 0.045f) * (0.55f + p * 0.9f),
+            cap = StrokeCap.Butt
+        )
+    }
+
+    val ringCount = 7
+    for (i in 0 until ringCount) {
+        val phase = ((i + p * 2.4f) % ringCount) / ringCount
+        val radius = maxR * (0.08f + phase * 0.92f) * (0.9f + p * 0.15f)
+        val alpha = (0.32f * (1f - phase)).coerceIn(0f, 0.4f) * (0.7f + 0.3f * p)
+        val path = Path()
+        for (k in 0 until 4) {
+            val angle = PI.toFloat() / 4f + k * PI.toFloat() / 2f
+            val pt = Offset(c.x + cos(angle) * radius, c.y + sin(angle) * radius)
+            if (k == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
+        }
+        path.close()
+        drawPath(
+            path = path,
+            color = Color.White.copy(alpha = alpha),
+            style = Stroke(width = (1.2f + 3.2f * phase).dp.toPx())
+        )
+    }
+
+    drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, c.y), Offset(w, c.y), strokeWidth = 1.dp.toPx())
+    drawLine(Color.White.copy(alpha = 0.18f), Offset(c.x, 0f), Offset(c.x, h), strokeWidth = 1.dp.toPx())
+
+    val flare = (0.55f + 0.45f * p) * (0.85f + 0.15f * sin(p * 46f))
+    val flareRadius = size.minDimension * (0.24f + 0.3f * p)
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(
+                Color.White.copy(alpha = 0.95f),
+                rarity.copy(alpha = 0.55f),
+                secondary.copy(alpha = 0.22f),
+                Color.Transparent
+            ),
+            center = c,
+            radius = flareRadius
+        ),
+        radius = flareRadius,
+        center = c
+    )
+    drawCircle(Color.White.copy(alpha = 0.9f), radius = 6.dp.toPx() + 8.dp.toPx() * p, center = c)
+
+    for (i in 0 until 16) {
+        val angle = (i / 16f) * (2f * PI.toFloat()) + p * 0.35f
+        val len = size.maxDimension * (0.18f + 0.55f * p) * (if (i % 2 == 0) 1f else 0.62f)
+        val end = c + Offset(cos(angle) * len, sin(angle) * len)
+        drawLine(
+            brush = Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.45f * flare), Color.Transparent),
+                start = c,
+                end = end
+            ),
+            start = c,
+            end = end,
+            strokeWidth = 2.dp.toPx()
+        )
+    }
+
+    val rnd = Random(4242)
+    for (i in 0 until 90) {
+        val a0 = rnd.nextFloat() * 2f * PI.toFloat()
+        val speed = 0.25f + rnd.nextFloat() * 0.85f
+        val offset = rnd.nextFloat()
+        val frac = ((offset + p * (1.2f + speed * 1.8f)) % 1f)
+        val dist = frac * frac * size.maxDimension * 0.7f
+        val px = c.x + cos(a0) * dist
+        val py = c.y + sin(a0) * dist * 0.85f
+        if (px in 0f..w && py in 0f..h) {
+            val sizeBase = 1.2f + rnd.nextFloat() * 3.2f
+            val alpha = (0.85f * (1f - frac) * (0.35f + 0.65f * p)).coerceIn(0f, 0.9f)
+            val col = when (i % 4) {
+                0 -> Color.White
+                1 -> Color(0xFFFFD54F)
+                2 -> rarity
+                else -> Color(0xFFBFE4FF)
+            }
+            drawCircle(
+                color = col.copy(alpha = alpha),
+                radius = sizeBase.dp.toPx() * (0.5f + p * 0.6f),
+                center = Offset(px, py)
+            )
+        }
+    }
+
+    drawRect(
+        brush = Brush.radialGradient(
+            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+            center = c,
+            radius = size.maxDimension * 0.68f
+        )
+    )
+
+    val intro = (1f - (p / 0.07f)).coerceIn(0f, 1f)
+    val outro = ((p - 0.90f) / 0.10f).coerceIn(0f, 1f)
+    val flash = maxOf(intro, outro * outro)
+    if (flash > 0f) {
+        drawRect(Color.White.copy(alpha = flash.coerceIn(0f, 1f)))
     }
 }
 

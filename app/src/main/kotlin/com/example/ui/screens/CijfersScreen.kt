@@ -341,12 +341,12 @@ fun CijfersScreen(
                             .testTag("open_grade_export_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.IosShare,
+                            imageVector = Icons.Default.Download,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Exporteer", fontWeight = FontWeight.Bold)
+                        Text("Downloaden", fontWeight = FontWeight.Bold)
                     }
 
                     if (latestGrade != null) {

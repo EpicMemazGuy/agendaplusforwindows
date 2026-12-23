@@ -6,7 +6,9 @@ import com.example.desktop.DesktopPlatform
 import com.example.desktop.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -24,16 +26,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.data.db.CustomScheduleItem
 import com.example.model.*
 import com.example.network.CitySearchResult
@@ -82,6 +92,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private sealed class TodayTimelineEntry(val sortTime: String, val key: String) {
@@ -329,6 +340,8 @@ fun TodayFeedScreen(
     onToggleTask: (String) -> Unit,
     onDismissNavPrompt: () -> Unit,
     onOpenTodayModifySheet: () -> Unit,
+    onMoveTodayBlockTo: (TodayBlockType, TodayBlockType, Boolean) -> Unit = { _, _, _ -> },
+    onMoveQuickShortcutTo: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onSetBusLine: (String, Double?, Double?) -> Unit,
     onRefreshBusTracking: (Double?, Double?) -> Unit,
     onSelectCommuteMode: (String, Double?, Double?) -> Unit = { _, _, _ -> },
@@ -369,6 +382,13 @@ fun TodayFeedScreen(
     var hideTeacherAndRoom by remember { mutableStateOf(false) }
     var storyPngFile by remember { mutableStateOf<File?>(null) }
     var isStoryGenerating by remember { mutableStateOf(false) }
+    val hasKwt = kwtSlots.isNotEmpty() || appointments.any { it.isKwtAppointment }
+    val visibleBlocks = todayBlocks.filter { it.enabled && (it.type != TodayBlockType.KWT_ALERT || hasKwt) }
+    val visibleBlockIds = visibleBlocks.map { it.type.name }
+    val blockBounds = remember { mutableStateMapOf<String, Rect>() }
+    val shortcutBounds = remember { mutableStateMapOf<String, Rect>() }
+    var blockDragState by remember { mutableStateOf<ReorderDragState?>(null) }
+    var shortcutDragState by remember { mutableStateOf<ReorderDragState?>(null) }
 
     val todayContext = remember(appointments) {
         val cal = java.util.Calendar.getInstance()
@@ -520,30 +540,84 @@ fun TodayFeedScreen(
             }
         }
 
+        if (visibleBlockIds.size > 1) {
+            item(key = "today_reorder_hint", span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DragIndicator,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Sleep kaarten en snelkoppelingen om te verplaatsen",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         // 1. Dynamic Configurable Blocks on Vandaag
-        todayBlocks.filter { it.enabled }.forEach { block ->
+        visibleBlocks.forEach { block ->
             when (block.type) {
                 TodayBlockType.WEATHER -> {
                     item(key = "block_weather") {
-                        LocalWeatherHeaderCard(
-                            weatherInfo = weatherInfo,
-                            isLoading = isWeatherLoading,
-                            onRefresh = onRefreshWeather,
-                            onChangeCity = { showCityPickerDialog = true }
-                        )
+                        ReorderableBlock(
+                            type = TodayBlockType.WEATHER,
+                            boundsMap = blockBounds,
+                            currentIds = visibleBlockIds,
+                            dragState = blockDragState,
+                            onDragStateChange = { blockDragState = it },
+                            onDrop = onMoveTodayBlockTo,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            LocalWeatherHeaderCard(
+                                weatherInfo = weatherInfo,
+                                isLoading = isWeatherLoading,
+                                onRefresh = onRefreshWeather,
+                                onChangeCity = { showCityPickerDialog = true }
+                            )
+                        }
                     }
                 }
 
                 TodayBlockType.NEXT_LESSON -> {
                     if (isRefreshing && appointments.isEmpty()) {
                         item(key = "block_next_lesson_skeleton") {
-                            ScheduleLoadingSkeleton(
-                                agendaStyle = agendaStyle,
-                                statusLabel = "Rooster en huiswerk ophalen..."
-                            )
+                            ReorderableBlock(
+                                type = TodayBlockType.NEXT_LESSON,
+                                boundsMap = blockBounds,
+                                currentIds = visibleBlockIds,
+                                dragState = blockDragState,
+                                onDragStateChange = { blockDragState = it },
+                                onDrop = onMoveTodayBlockTo,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                ScheduleLoadingSkeleton(
+                                    agendaStyle = agendaStyle,
+                                    statusLabel = "Rooster en huiswerk ophalen..."
+                                )
+                            }
                         }
                     } else {
                         item(key = "block_next_lesson") {
+                            ReorderableBlock(
+                                type = TodayBlockType.NEXT_LESSON,
+                                boundsMap = blockBounds,
+                                currentIds = visibleBlockIds,
+                                dragState = blockDragState,
+                                onDragStateChange = { blockDragState = it },
+                                onDrop = onMoveTodayBlockTo,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                             when (val status = heroStatus) {
                                 is TodayHeroStatus.InLesson -> {
                                     HeroClassCard(
@@ -658,15 +732,24 @@ fun TodayFeedScreen(
                                     )
                                 }
                             }
+                            }
                         }
                     }
                 }
 
                 TodayBlockType.KWT_ALERT -> {
-                    val hasKwt = kwtSlots.isNotEmpty() || appointments.any { it.isKwtAppointment }
                     if (hasKwt) {
                         item(key = "block_kwt_alert", span = { GridItemSpan(maxLineSpan) }) {
                             val openChoices = kwtSlots.count { slot -> slot.options.none { it.isEnrolled } }
+                            ReorderableBlock(
+                                type = TodayBlockType.KWT_ALERT,
+                                boundsMap = blockBounds,
+                                currentIds = visibleBlockIds,
+                                dragState = blockDragState,
+                                onDragStateChange = { blockDragState = it },
+                                onDrop = onMoveTodayBlockTo,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                             Surface(
                                 shape = appCardShape(standard = 20.dp, nothing = 24.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -717,34 +800,55 @@ fun TodayFeedScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
 
                 TodayBlockType.SCHOOL_NAV -> {
                     item(key = "block_school_nav") {
-                        SchoolNavigationCard(
-                            schoolAddress = schoolAddress,
-                            onLaunchMaps = { addr -> launchSchoolNavigation(context, addr) },
-                            onConfigureAddress = onOpenTodayModifySheet
-                        )
+                        ReorderableBlock(
+                            type = TodayBlockType.SCHOOL_NAV,
+                            boundsMap = blockBounds,
+                            currentIds = visibleBlockIds,
+                            dragState = blockDragState,
+                            onDragStateChange = { blockDragState = it },
+                            onDrop = onMoveTodayBlockTo,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            SchoolNavigationCard(
+                                schoolAddress = schoolAddress,
+                                onLaunchMaps = { addr -> launchSchoolNavigation(context, addr) },
+                                onConfigureAddress = onOpenTodayModifySheet
+                            )
+                        }
                     }
                 }
 
                 TodayBlockType.BUS_TIME -> {
                     item(key = "block_bus_time") {
-                        BusLiveMapCard(
-                            busTrackingState = busTrackingState,
-                            savedBusLine = savedBusLine,
-                            isOffline = isOffline,
-                            smartBusAdvice = smartBusAdvice,
-                            commuteModes = commuteModes,
-                            activeCommuteModeId = activeCommuteModeId,
-                            onSelectCommuteMode = onSelectCommuteMode,
-                            onSaveCommuteModes = onSaveCommuteModes,
-                            onSetBusLine = onSetBusLine,
-                            onRefreshBus = onRefreshBusTracking
-                        )
+                        ReorderableBlock(
+                            type = TodayBlockType.BUS_TIME,
+                            boundsMap = blockBounds,
+                            currentIds = visibleBlockIds,
+                            dragState = blockDragState,
+                            onDragStateChange = { blockDragState = it },
+                            onDrop = onMoveTodayBlockTo,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            BusLiveMapCard(
+                                busTrackingState = busTrackingState,
+                                savedBusLine = savedBusLine,
+                                isOffline = isOffline,
+                                smartBusAdvice = smartBusAdvice,
+                                commuteModes = commuteModes,
+                                activeCommuteModeId = activeCommuteModeId,
+                                onSelectCommuteMode = onSelectCommuteMode,
+                                onSaveCommuteModes = onSaveCommuteModes,
+                                onSetBusLine = onSetBusLine,
+                                onRefreshBus = onRefreshBusTracking
+                            )
+                        }
                     }
                 }
 
@@ -754,83 +858,97 @@ fun TodayFeedScreen(
                         span = { GridItemSpan(maxLineSpan) }
                     ) {
                         val shortcuts = buildList {
-                            if (quickShortcutIds.contains(QuickShortcuts.ELO)) {
-                                add(
-                                    TodayQuickShortcut(
-                                        id = QuickShortcuts.ELO,
-                                        title = "ELO-portaal",
-                                        subtitle = "itslearning",
-                                        icon = Icons.Default.School,
-                                        usePrimary = true,
-                                        testTag = "quick_elo_button",
-                                        onClick = onOpenElo
-                                    )
-                                )
-                            }
-                            if (quickShortcutIds.contains(QuickShortcuts.LESSONS)) {
-                                add(
-                                    TodayQuickShortcut(
-                                        id = QuickShortcuts.LESSONS,
-                                        title = "$activeLessonCount ${if (activeLessonCount == 1) "lesuur" else "lesuren"}",
-                                        subtitle = if (endTimeSummary != null) "Tot $endTimeSummary" else "Vandaag vrij",
-                                        icon = Icons.Default.CalendarToday,
-                                        usePrimary = false,
-                                        testTag = "quick_view_rooster_button",
-                                        onClick = onNavigateToRooster
-                                    )
-                                )
-                            }
-                            studySites.forEach { site ->
-                                if (quickShortcutIds.contains(site.id)) {
-                                    add(
+                            quickShortcutIds.forEach { shortcutId ->
+                                when (shortcutId) {
+                                    QuickShortcuts.ELO -> add(
                                         TodayQuickShortcut(
-                                            id = site.id,
-                                            title = site.name,
-                                            subtitle = site.category,
-                                            icon = Icons.Default.MenuBook,
-                                            usePrimary = false,
-                                            testTag = "quick_shortcut_${site.id}",
-                                            onClick = { onOpenStudySite(site.name, site.url) }
+                                            id = QuickShortcuts.ELO,
+                                            title = "ELO-portaal",
+                                            subtitle = "itslearning",
+                                            icon = Icons.Default.School,
+                                            usePrimary = true,
+                                            testTag = "quick_elo_button",
+                                            onClick = onOpenElo
                                         )
                                     )
+                                    QuickShortcuts.LESSONS -> add(
+                                        TodayQuickShortcut(
+                                            id = QuickShortcuts.LESSONS,
+                                            title = "$activeLessonCount ${if (activeLessonCount == 1) "lesuur" else "lesuren"}",
+                                            subtitle = if (endTimeSummary != null) "Tot $endTimeSummary" else "Vandaag vrij",
+                                            icon = Icons.Default.CalendarToday,
+                                            usePrimary = false,
+                                            testTag = "quick_view_rooster_button",
+                                            onClick = onNavigateToRooster
+                                        )
+                                    )
+                                    else -> studySites.firstOrNull { it.id == shortcutId }?.let { site ->
+                                        add(
+                                            TodayQuickShortcut(
+                                                id = site.id,
+                                                title = site.name,
+                                                subtitle = site.category,
+                                                icon = Icons.Default.MenuBook,
+                                                usePrimary = false,
+                                                testTag = "quick_shortcut_${site.id}",
+                                                onClick = { onOpenStudySite(site.name, site.url) }
+                                            )
+                                        )
+                                    }
                                 }
                             }
                         }
+                        val shortcutIds = shortcuts.map { it.id }
 
-                        if (shortcuts.isEmpty()) {
-                            val emptyShape = appCardShape(standard = 20.dp, nothing = 24.dp)
-                            Surface(
-                                shape = emptyShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = nothingCardBorder(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(emptyShape)
-                                    .clickable(onClick = onOpenTodayModifySheet)
-                                    .testTag("quick_shortcuts_empty")
-                            ) {
-                                Text(
-                                    text = "Geen snelkoppelingen gekozen. Tik om ze toe te voegen.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(14.dp)
-                                )
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                shortcuts.chunked(2).forEach { rowItems ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        rowItems.forEach { shortcut ->
-                                            TodayQuickShortcutCard(
-                                                shortcut = shortcut,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        if (rowItems.size == 1) {
-                                            Spacer(modifier = Modifier.weight(1f))
+                        ReorderableBlock(
+                            type = TodayBlockType.QUICK_ACTIONS,
+                            boundsMap = blockBounds,
+                            currentIds = visibleBlockIds,
+                            dragState = blockDragState,
+                            onDragStateChange = { blockDragState = it },
+                            onDrop = onMoveTodayBlockTo,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (shortcuts.isEmpty()) {
+                                val emptyShape = appCardShape(standard = 20.dp, nothing = 24.dp)
+                                Surface(
+                                    shape = emptyShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = nothingCardBorder(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(emptyShape)
+                                        .clickable(onClick = onOpenTodayModifySheet)
+                                        .testTag("quick_shortcuts_empty")
+                                ) {
+                                    Text(
+                                        text = "Geen snelkoppelingen gekozen. Tik om ze toe te voegen.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    shortcuts.chunked(2).forEach { rowItems ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            rowItems.forEach { shortcut ->
+                                                ReorderableShortcutCard(
+                                                    shortcut = shortcut,
+                                                    boundsMap = shortcutBounds,
+                                                    currentIds = shortcutIds,
+                                                    dragState = shortcutDragState,
+                                                    onDragStateChange = { shortcutDragState = it },
+                                                    onDrop = onMoveQuickShortcutTo,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            if (rowItems.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
                                         }
                                     }
                                 }
@@ -842,6 +960,15 @@ fun TodayFeedScreen(
                 TodayBlockType.HOMEWORK -> {
                     item(key = "block_homework_header", span = { GridItemSpan(maxLineSpan) }) {
                         val openCount = tasks.count { !it.isCompleted }
+                        ReorderableBlock(
+                            type = TodayBlockType.HOMEWORK,
+                            boundsMap = blockBounds,
+                            currentIds = visibleBlockIds,
+                            dragState = blockDragState,
+                            onDragStateChange = { blockDragState = it },
+                            onDrop = onMoveTodayBlockTo,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -862,6 +989,13 @@ fun TodayFeedScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.testTag("today_huiswerk_header")
                                 )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.DragIndicator,
+                                    contentDescription = "Sleep om te verplaatsen",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                             TextButton(
                                 onClick = onNavigateToTasks,
@@ -869,6 +1003,7 @@ fun TodayFeedScreen(
                             ) {
                                 Text("Alles bekijken")
                             }
+                        }
                         }
                     }
 
@@ -1217,7 +1352,7 @@ fun TodayFeedScreen(
             title = if (storyMode == DayStoryMode.TODAY_SCHEDULE) "Mijn Dag 9:16 Story" else "Proefwerkweek 9:16 Story",
             pngFile = storyPngFile,
             isGenerating = isStoryGenerating,
-            shareChooserTitle = "Deel Story",
+            downloadFileName = if (storyMode == DayStoryMode.TODAY_SCHEDULE) "AgendaPlus_MijnDag_Story.png" else "AgendaPlus_Proefwerkweek_Story.png",
             onDismiss = { showStoryExportDialog = false },
             controlsContent = {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -1347,6 +1482,215 @@ private fun TodayQuickShortcutCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Default.DragIndicator,
+                contentDescription = "Sleep om te verplaatsen",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+private data class ReorderDragState(
+    val sourceId: String,
+    val targetId: String,
+    val after: Boolean
+)
+
+@Composable
+private fun ReorderableBlock(
+    type: TodayBlockType,
+    boundsMap: MutableMap<String, Rect>,
+    currentIds: List<String>,
+    dragState: ReorderDragState?,
+    onDragStateChange: (ReorderDragState?) -> Unit,
+    onDrop: (TodayBlockType, TodayBlockType, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val id = type.name
+    ReorderableItem(
+        itemId = id,
+        boundsMap = boundsMap,
+        currentIds = currentIds,
+        isDropTarget = dragState?.targetId == id,
+        dropAfter = dragState?.targetId == id && dragState.after,
+        onDragUpdate = { source, target, after ->
+            onDragStateChange(
+                if (source != null && target != null) ReorderDragState(source, target, after) else null
+            )
+        },
+        onDrop = { source, target, after ->
+            val sourceType = TodayBlockType.entries.firstOrNull { it.name == source }
+            val targetType = TodayBlockType.entries.firstOrNull { it.name == target }
+            if (sourceType != null && targetType != null) {
+                onDrop(sourceType, targetType, after)
+            }
+        },
+        modifier = modifier,
+        content = content
+    )
+}
+
+@Composable
+private fun ReorderableShortcutCard(
+    shortcut: TodayQuickShortcut,
+    boundsMap: MutableMap<String, Rect>,
+    currentIds: List<String>,
+    dragState: ReorderDragState?,
+    onDragStateChange: (ReorderDragState?) -> Unit,
+    onDrop: (String, String, Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ReorderableItem(
+        itemId = shortcut.id,
+        boundsMap = boundsMap,
+        currentIds = currentIds,
+        isDropTarget = dragState?.targetId == shortcut.id,
+        dropAfter = dragState?.targetId == shortcut.id && dragState.after,
+        onDragUpdate = { source, target, after ->
+            onDragStateChange(
+                if (source != null && target != null) ReorderDragState(source, target, after) else null
+            )
+        },
+        onDrop = onDrop,
+        modifier = modifier
+    ) {
+        TodayQuickShortcutCard(shortcut = shortcut, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ReorderableItem(
+    itemId: String,
+    boundsMap: MutableMap<String, Rect>,
+    currentIds: List<String>,
+    isDropTarget: Boolean,
+    dropAfter: Boolean,
+    onDragUpdate: (String?, String?, Boolean) -> Unit,
+    onDrop: (String, String, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    val coordsState = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val idsState = rememberUpdatedState(currentIds)
+    val boundsState = rememberUpdatedState(boundsMap)
+    val onDragUpdateState = rememberUpdatedState(onDragUpdate)
+    val onDropState = rememberUpdatedState(onDrop)
+    val highlightShape = RoundedCornerShape(22.dp)
+
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                coordsState.value = coords
+                boundsMap[itemId] = coords.boundsInRoot()
+            }
+            .zIndex(if (isDragging) 10f else 0f)
+            .graphicsLayer {
+                translationX = dragOffsetX
+                translationY = dragOffsetY
+                scaleX = if (isDragging) 1.015f else 1f
+                scaleY = if (isDragging) 1.015f else 1f
+                alpha = if (isDragging) 0.96f else 1f
+                shadowElevation = if (isDragging) 18f else 0f
+                shape = highlightShape
+                clip = false
+            }
+            .pointerInput(itemId) {
+                var pointerRoot = Offset.Zero
+                var totalDrag = Offset.Zero
+                var target: Pair<String, Boolean>? = null
+                detectDragGestures(
+                    onDragStart = { startOffset ->
+                        val root = coordsState.value?.localToRoot(startOffset) ?: startOffset
+                        pointerRoot = root
+                        totalDrag = Offset.Zero
+                        dragOffsetX = 0f
+                        dragOffsetY = 0f
+                        isDragging = true
+                        target = null
+                        onDragUpdateState.value(itemId, null, false)
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        dragOffsetX = 0f
+                        dragOffsetY = 0f
+                        target = null
+                        onDragUpdateState.value(itemId, null, false)
+                    },
+                    onDragEnd = {
+                        val dropTarget = target
+                        isDragging = false
+                        dragOffsetX = 0f
+                        dragOffsetY = 0f
+                        target = null
+                        onDragUpdateState.value(itemId, null, false)
+                        if (dropTarget != null && dropTarget.first != itemId) {
+                            onDropState.value(itemId, dropTarget.first, dropTarget.second)
+                        }
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragOffsetX += dragAmount.x
+                        dragOffsetY += dragAmount.y
+                        totalDrag += dragAmount
+                        pointerRoot += dragAmount
+                        if (totalDrag.getDistance() > 10f) {
+                            val map = boundsState.value
+                            val otherIds = idsState.value.filter { it != itemId }
+                            var nearestId: String? = null
+                            var nearestDistance = Float.MAX_VALUE
+                            for (otherId in otherIds) {
+                                val rect = map[otherId] ?: continue
+                                val distance = (pointerRoot - rect.center).getDistance()
+                                if (distance < nearestDistance) {
+                                    nearestDistance = distance
+                                    nearestId = otherId
+                                }
+                            }
+                            val nearestRect = nearestId?.let { map[it] }
+                            if (nearestId != null && nearestRect != null) {
+                                val horizontalDominant = abs(totalDrag.x) > abs(totalDrag.y)
+                                val after = if (horizontalDominant) {
+                                    pointerRoot.x > nearestRect.center.x
+                                } else {
+                                    pointerRoot.y > nearestRect.center.y
+                                }
+                                val nextTarget = nearestId to after
+                                if (nextTarget != target) {
+                                    target = nextTarget
+                                    onDragUpdateState.value(itemId, nearestId, after)
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+    ) {
+        content()
+        if (isDropTarget) {
+            val accent = MaterialTheme.colorScheme.primary
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(highlightShape)
+                    .background(accent.copy(alpha = 0.07f))
+                    .border(2.dp, accent, highlightShape)
+            )
+            Box(
+                modifier = Modifier
+                    .align(if (dropAfter) Alignment.BottomCenter else Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(accent)
+            )
         }
     }
 }
