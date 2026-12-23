@@ -31,7 +31,7 @@ dependencies {
     implementation(libs.org.json)
     implementation(libs.sqlite.jdbc)
 
-    // Embedded Chromium browser (JCEF) for the in-app login / study pages.
+    // Ingebouwde Chromium-browser (JCEF) voor de in-app login- en studiewijzerpagina's.
     implementation(libs.jcefmaven)
     implementation(libs.jcef.natives.windows.amd64)
 }
@@ -42,11 +42,11 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
-            // Bundle the complete Java runtime so the app runs without a separate Java install.
+            // Neem de complete Java-runtime mee, zodat de app werkt zonder aparte Java-installatie.
             includeAllModules = true
             packageName = "Agenda+"
             packageVersion = appPackageVersion
-            description = "Agenda+ — Magister school companion for Windows"
+            description = "Agenda+ — Magister-app voor Windows"
             vendor = "Agenda+"
             windows {
                 menuGroup = "Agenda+"

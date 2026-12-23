@@ -2,7 +2,7 @@
 
 **Agenda+ voor Windows** is de native Windows-desktopversie van [Agenda+](https://github.com/EpicMemazGuy/Agenda-plus) — een moderne, razendsnelle en privacy-vriendelijke Magister-app voor scholieren. De app is gebouwd met **Kotlin** en **Compose Multiplatform** en houdt de look & feel van de Android-app, inclusief alle thema's.
 
-[🇬🇧 Read this README in English](README.md)
+Deze README staat ook in [README.md](README.md).
 
 ---
 
@@ -55,14 +55,14 @@ GitHub Actions start direct:
 
 1. Ga naar je repository op [GitHub](https://github.com).
 2. Klik op het tabblad **Actions** bovenaan.
-3. Selecteer in het linkermenu de workflow **Build & Release Windows Installers**.
+3. Selecteer in het linkermenu de workflow **Windows-installers bouwen en publiceren**.
 4. Klik op de knop **Run workflow**.
 5. Vul de velden in:
    - **Versietag** — bijv. `v1.0.0` of `v1.0.0-beta`
    - **Release naam** — optionele eigen naam voor de release en de installer-bestanden
-   - **New Features** — nieuwe functies voor de release notes (scheid met `;`, `|` of een nieuwe regel)
-   - **Release notes** — optionele korte toelichting bovenaan de release
-   - **Pre-Release** — vink aan voor een pre-release, vink uit voor een stabiele release
+   - **Nieuwe functies** — nieuwe functies voor de release-opmerkingen (scheid met `;`, `|` of een nieuwe regel)
+   - **Release-opmerkingen** — optionele korte toelichting bovenaan de release
+   - **Pre-release** — vink aan voor een pre-release, vink uit voor een stabiele release
 6. Klik op **Run workflow**. Na een paar minuten staat je release klaar onder **Releases**!
 
 ---

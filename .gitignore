@@ -22,7 +22,7 @@ debug.keystore
 .release_body.md
 /dist
 
-# Not part of the Windows desktop build
+# Geen deel van de Windows-desktopbuild
 /.aistudio/
 /public/
 /metadata.json

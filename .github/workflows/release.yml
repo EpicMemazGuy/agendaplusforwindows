@@ -1,4 +1,4 @@
-name: Build & Release Windows Installers
+name: Windows-installers bouwen en publiceren
 
 on:
   push:
@@ -19,7 +19,7 @@ on:
         required: false
         default: ''
       new_features:
-        description: 'New Features (typ nieuwe functies; scheid met ; of | of nieuwe regel)'
+        description: 'Nieuwe functies (typ nieuwe functies; scheid met ; of | of nieuwe regel)'
         required: false
         default: ''
       release_notes:
@@ -27,7 +27,7 @@ on:
         required: false
         default: ''
       is_prerelease:
-        description: 'Upload als Pre-Release (vink aan voor pre-release, uit voor stabiel)'
+        description: 'Upload als pre-release (vink aan voor pre-release, uit voor stabiel)'
         required: false
         type: boolean
         default: true
@@ -42,31 +42,31 @@ concurrency:
 
 jobs:
   build-and-release:
-    name: Build Installers and Publish Release
+    name: Installers bouwen en release publiceren
     runs-on: windows-latest
 
     steps:
-      - name: Checkout Code
+      - name: Code uitchecken
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: JDK 17 instellen
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
           cache: 'gradle'
 
-      - name: Setup Gradle
+      - name: Gradle instellen
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Setup Python
+      - name: Python instellen
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
 
-      - name: Resolve Version, App Name & Release Notes
+      - name: Versie, app-naam en release-opmerkingen bepalen
         shell: bash
         env:
           INPUT_TAG: ${{ github.event.inputs.tag_name }}
@@ -113,7 +113,7 @@ jobs:
           exe_filename = f"{installer_base}.exe"
           msi_filename = f"{installer_base}.msi"
 
-          # Parse getypte "New Features" voor de release notes
+          # Getypte "Nieuwe functies" omzetten naar release-opmerkingen
           raw_features = (os.environ.get("INPUT_NEW_FEATURES") or "").strip()
           feature_items = []
           if raw_features:
@@ -197,18 +197,18 @@ jobs:
               f.write(f"MSI_FILENAME={msi_filename}\n")
               f.write(f"IS_PRERELEASE={is_prerelease}\n")
 
-          print(f"Resolved RELEASE_TAG={raw_tag}")
-          print(f"Resolved APP_NAME={app_name}")
-          print(f"Resolved RELEASE_TITLE={release_name}")
-          print(f"Resolved APP_VERSION_NAME={version_name}")
-          print(f"Resolved APP_PACKAGE_VERSION={package_version}")
-          print(f"Resolved EXE_FILENAME={exe_filename}")
-          print(f"Resolved MSI_FILENAME={msi_filename}")
-          print(f"Resolved IS_PRERELEASE={is_prerelease}")
-          print("New Features count:", len(feature_items))
+          print(f"Bepaald RELEASE_TAG={raw_tag}")
+          print(f"Bepaald APP_NAME={app_name}")
+          print(f"Bepaald RELEASE_TITLE={release_name}")
+          print(f"Bepaald APP_VERSION_NAME={version_name}")
+          print(f"Bepaald APP_PACKAGE_VERSION={package_version}")
+          print(f"Bepaald EXE_FILENAME={exe_filename}")
+          print(f"Bepaald MSI_FILENAME={msi_filename}")
+          print(f"Bepaald IS_PRERELEASE={is_prerelease}")
+          print("Aantal nieuwe functies:", len(feature_items))
           PY
 
-      - name: Build Windows Installers (EXE + MSI)
+      - name: Windows-installers bouwen (EXE + MSI)
         shell: bash
         run: |
           set -euo pipefail
@@ -231,7 +231,7 @@ jobs:
           echo "FINAL_EXE_PATH=dist/$EXE_FILENAME" >> "$GITHUB_ENV"
           echo "FINAL_MSI_PATH=dist/$MSI_FILENAME" >> "$GITHUB_ENV"
 
-      - name: Upload Installers als GitHub Actions Artifact
+      - name: Installers uploaden als GitHub Actions-artifact
         uses: actions/upload-artifact@v4
         with:
           name: agendaplus-windows-${{ env.APP_VERSION_NAME }}
@@ -240,7 +240,7 @@ jobs:
             ${{ env.FINAL_MSI_PATH }}
           if-no-files-found: error
 
-      - name: Create or Update GitHub Release
+      - name: GitHub-release aanmaken of bijwerken
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
