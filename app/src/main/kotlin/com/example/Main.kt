@@ -1,11 +1,18 @@
 package com.example
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +25,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -39,7 +48,6 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowDecoration
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowScope
-import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.desktop.DeepLinkRegistration
@@ -52,6 +60,10 @@ import com.example.ui.AppTab
 import com.example.ui.MeerSection
 import com.example.ui.components.AgendaWindowTitleBar
 import com.example.ui.components.AppDesktopSidebar
+import com.example.ui.components.DesktopWindowChromeState
+import com.example.ui.components.DesktopWindowMode
+import com.example.ui.components.WindowResizeOverlay
+import com.example.ui.components.rememberDesktopWindowChromeState
 import com.example.ui.dialogs.AddTaskDialog
 import com.example.ui.dialogs.ClassmateGapFinderSheet
 import com.example.ui.dialogs.CustomScheduleItemDialog
@@ -115,22 +127,44 @@ fun main(args: Array<String>) {
             size = DpSize(1280.dp, 760.dp),
             position = WindowPosition(Alignment.Center)
         )
+        val chromeState = rememberDesktopWindowChromeState(windowState)
 
         Window(
             onCloseRequest = ::exitApplication,
             title = "Agenda+",
             state = windowState,
             icon = painterResource("icons/agendaplus.png"),
-            decoration = WindowDecoration.Undecorated(),
+            decoration = WindowDecoration.Undecorated(0.dp),
+            transparent = true,
             onKeyEvent = { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.F5) {
-                    vm.refreshAll()
-                    true
+                if (event.type == KeyEventType.KeyDown) {
+                    when (event.key) {
+                        Key.F5 -> {
+                            vm.refreshAll()
+                            true
+                        }
+                        Key.F11 -> {
+                            chromeState.toggleFullscreen()
+                            true
+                        }
+                        Key.Escape -> if (chromeState.isFullscreen) {
+                            chromeState.exitFullscreen()
+                            true
+                        } else {
+                            false
+                        }
+                        else -> false
+                    }
                 } else {
                     false
                 }
             }
         ) {
+            DisposableEffect(window) {
+                chromeState.attach(window)
+                onDispose { chromeState.detach() }
+            }
+
             LaunchedEffect(Unit) {
                 window.minimumSize = Dimension(960, 600)
             }
@@ -146,7 +180,7 @@ fun main(args: Array<String>) {
 
             AgendaDesktopApp(
                 vm = vm,
-                windowState = windowState,
+                chromeState = chromeState,
                 onCloseRequest = ::exitApplication
             )
         }
@@ -156,7 +190,7 @@ fun main(args: Array<String>) {
 @Composable
 private fun WindowScope.AgendaDesktopApp(
     vm: AgendaViewModel,
-    windowState: WindowState,
+    chromeState: DesktopWindowChromeState,
     onCloseRequest: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -295,18 +329,44 @@ private fun WindowScope.AgendaDesktopApp(
         axolaCustomTheme = axolaCustomTheme,
         dynamicColor = true
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            AgendaWindowTitleBar(
-                windowState = windowState,
-                onCloseRequest = onCloseRequest
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-            when {
+        val cornerRadius by animateDpAsState(
+            targetValue = if (chromeState.mode == DesktopWindowMode.WINDOWED) 14.dp else 0.dp,
+            animationSpec = tween(durationMillis = 240),
+            label = "window_corner_radius"
+        )
+        val windowShape = RoundedCornerShape(cornerRadius)
+        val borderAlpha by animateFloatAsState(
+            targetValue = if (chromeState.mode == DesktopWindowMode.WINDOWED) 1f else 0f,
+            animationSpec = tween(durationMillis = 240),
+            label = "window_border_alpha"
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(windowShape)
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visible = !chromeState.isFullscreen,
+                    enter = expandVertically(animationSpec = tween(durationMillis = 220)) +
+                        fadeIn(animationSpec = tween(durationMillis = 180)),
+                    exit = shrinkVertically(animationSpec = tween(durationMillis = 200)) +
+                        fadeOut(animationSpec = tween(durationMillis = 120))
+                ) {
+                    AgendaWindowTitleBar(
+                        chromeState = chromeState,
+                        onCloseRequest = onCloseRequest
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                when {
                 !hasCompletedOnboarding -> {
                     SetupWizardScreen(
                         initialStyle = agendaStyle,
@@ -820,7 +880,24 @@ private fun WindowScope.AgendaDesktopApp(
                     onDismiss = { vm.dismissUpdateDialog() }
                 )
             }
+                }
             }
+            if (borderAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f * borderAlpha),
+                            shape = windowShape
+                        )
+                )
+            }
+            WindowResizeOverlay(
+                window = window,
+                enabled = chromeState.mode == DesktopWindowMode.WINDOWED && !chromeState.isAnimating,
+                modifier = Modifier.matchParentSize()
+            )
         }
     }
 }
