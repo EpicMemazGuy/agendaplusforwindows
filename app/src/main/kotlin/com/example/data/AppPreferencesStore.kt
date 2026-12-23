@@ -1006,6 +1006,25 @@ class AppPreferencesStore(context: Context) {
         }
     }
 
+    fun saveQuickShortcutIds(ids: List<String>) {
+        prefs.edit().putString(KEY_QUICK_SHORTCUT_IDS, JSONArray(ids).toString()).apply()
+    }
+
+    fun loadQuickShortcutIds(): List<String> {
+        val raw = prefs.getString(KEY_QUICK_SHORTCUT_IDS, null) ?: return QuickShortcuts.DEFAULT_IDS
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i).trim()
+                    if (id.isNotEmpty() && !contains(id)) add(id)
+                }
+            }
+        } catch (_: Exception) {
+            QuickShortcuts.DEFAULT_IDS
+        }
+    }
+
     fun isQuietHoursEnabled(): Boolean = prefs.getBoolean(KEY_QUIET_HOURS_ENABLED, true)
 
     fun setQuietHoursEnabled(enabled: Boolean) {
@@ -1521,6 +1540,7 @@ class AppPreferencesStore(context: Context) {
                 })
             }
             put("studySites", sitesArr)
+            put("quickShortcutIds", JSONArray(loadQuickShortcutIds()))
 
             val commuteArr = JSONArray()
             getCommuteModes().forEach { mode ->
@@ -1798,6 +1818,17 @@ class AppPreferencesStore(context: Context) {
             }
         }
 
+        root.optJSONArray("quickShortcutIds")?.let { arr ->
+            val ids = buildList {
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i).trim()
+                    if (id.isNotEmpty() && !contains(id)) add(id)
+                }
+            }
+            saveQuickShortcutIds(ids)
+            restoredCount++
+        }
+
         if (restoredCount == 0) {
             error("Geen geldige Agenda+-instellingen gevonden in dit bestand.")
         }
@@ -1833,6 +1864,7 @@ class AppPreferencesStore(context: Context) {
         private const val KEY_KWT_SLOTS_JSON = "kwt_slots_json"
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_STUDY_SITES = "study_sites"
+        private const val KEY_QUICK_SHORTCUT_IDS = "quick_shortcut_ids"
         private const val KEY_UITVAL_NOTIFS_ENABLED = "uitval_notifs_enabled"
         private const val KEY_GRADE_NOTIFS_ENABLED = "grade_notifs_enabled"
         private const val KEY_TEST_NOTIFS_ENABLED = "test_notifs_enabled"

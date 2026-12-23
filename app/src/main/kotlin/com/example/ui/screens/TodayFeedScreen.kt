@@ -8,10 +8,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -318,6 +320,9 @@ fun TodayFeedScreen(
     onNavigateToTasks: () -> Unit,
     onNavigateToKwt: () -> Unit,
     onOpenElo: () -> Unit,
+    quickShortcutIds: List<String> = QuickShortcuts.DEFAULT_IDS,
+    studySites: List<StudySite> = emptyList(),
+    onOpenStudySite: (String, String) -> Unit = { _, _ -> },
     onRefreshWeather: () -> Unit,
     onSearchCities: suspend (String) -> List<CitySearchResult>,
     onSelectWeatherCity: (String, Double, Double) -> Unit,
@@ -350,7 +355,7 @@ fun TodayFeedScreen(
     val windowsPhoneMode = isWindowsPhone
     val iosMode = isIosLiquidGlass
     val usesFrostedInset = oneUiMode || iosMode
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
     val isScrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 70 }
     }
@@ -448,20 +453,22 @@ fun TodayFeedScreen(
     }
 
     val oneUiInsets = LocalOneUiScreenInsets.current
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
         state = listState,
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = appScreenHorizontalPadding())
             .testTag("today_feed_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(
             top = oneUiInsets.calculateTopPadding() + 12.dp,
             bottom = oneUiInsets.calculateBottomPadding() + 28.dp
         )
     ) {
         if (oneUiMode || windowsPhoneMode || iosMode) {
-            item(key = "themed_today_header") {
+            item(key = "themed_today_header", span = { GridItemSpan(maxLineSpan) }) {
                 AppThemedHeader(
                     title = "Vandaag",
                     subtitle = "$dayNameDutch • $activeLessonCount ${if (activeLessonCount == 1) "lesuur" else "lesuren"}",
@@ -472,7 +479,7 @@ fun TodayFeedScreen(
 
         // 0a. Top dismissible Navigation Pop-Up ("Wil je ook navigatie?")
         if (!navPromptDismissed) {
-            item(key = "nav_prompt_banner") {
+            item(key = "nav_prompt_banner", span = { GridItemSpan(maxLineSpan) }) {
                 NavigationSetupPromptBanner(
                     onCustomizeNow = onOpenTodayModifySheet,
                     onDismiss = onDismissNavPrompt
@@ -482,7 +489,7 @@ fun TodayFeedScreen(
 
         // 0b. Offline banner when Offline-modus or no network
         if (isOffline) {
-            item(key = "offline_banner") {
+            item(key = "offline_banner", span = { GridItemSpan(maxLineSpan) }) {
                 Surface(
                     shape = appCardShape(standard = 16.dp, nothing = 20.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -658,7 +665,7 @@ fun TodayFeedScreen(
                 TodayBlockType.KWT_ALERT -> {
                     val hasKwt = kwtSlots.isNotEmpty() || appointments.any { it.isKwtAppointment }
                     if (hasKwt) {
-                        item(key = "block_kwt_alert") {
+                        item(key = "block_kwt_alert", span = { GridItemSpan(maxLineSpan) }) {
                             val openChoices = kwtSlots.count { slot -> slot.options.none { it.isEnrolled } }
                             Surface(
                                 shape = appCardShape(standard = 20.dp, nothing = 24.dp),
@@ -742,101 +749,89 @@ fun TodayFeedScreen(
                 }
 
                 TodayBlockType.QUICK_ACTIONS -> {
-                    item(key = "block_quick_actions") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(appCardShape(standard = 20.dp, nothing = 24.dp))
-                                    .clickable(onClick = onOpenElo)
-                                    .testTag("quick_elo_button"),
-                                shape = appCardShape(standard = 20.dp, nothing = 24.dp),
-                                border = nothingCardBorder(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    item(
+                        key = "block_quick_actions",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        val shortcuts = buildList {
+                            if (quickShortcutIds.contains(QuickShortcuts.ELO)) {
+                                add(
+                                    TodayQuickShortcut(
+                                        id = QuickShortcuts.ELO,
+                                        title = "ELO-portaal",
+                                        subtitle = "itslearning",
+                                        icon = Icons.Default.School,
+                                        usePrimary = true,
+                                        testTag = "quick_elo_button",
+                                        onClick = onOpenElo
+                                    )
                                 )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.School,
-                                                contentDescription = "ELO itslearning",
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = "ELO-portaal",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                            }
+                            if (quickShortcutIds.contains(QuickShortcuts.LESSONS)) {
+                                add(
+                                    TodayQuickShortcut(
+                                        id = QuickShortcuts.LESSONS,
+                                        title = "$activeLessonCount ${if (activeLessonCount == 1) "lesuur" else "lesuren"}",
+                                        subtitle = if (endTimeSummary != null) "Tot $endTimeSummary" else "Vandaag vrij",
+                                        icon = Icons.Default.CalendarToday,
+                                        usePrimary = false,
+                                        testTag = "quick_view_rooster_button",
+                                        onClick = onNavigateToRooster
+                                    )
+                                )
+                            }
+                            studySites.forEach { site ->
+                                if (quickShortcutIds.contains(site.id)) {
+                                    add(
+                                        TodayQuickShortcut(
+                                            id = site.id,
+                                            title = site.name,
+                                            subtitle = site.category,
+                                            icon = Icons.Default.MenuBook,
+                                            usePrimary = false,
+                                            testTag = "quick_shortcut_${site.id}",
+                                            onClick = { onOpenStudySite(site.name, site.url) }
                                         )
-                                        Text(
-                                            text = "itslearning",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    )
                                 }
                             }
+                        }
 
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(appCardShape(standard = 20.dp, nothing = 24.dp))
-                                    .clickable(onClick = onNavigateToRooster)
-                                    .testTag("quick_view_rooster_button"),
-                                shape = appCardShape(standard = 20.dp, nothing = 24.dp),
+                        if (shortcuts.isEmpty()) {
+                            val emptyShape = appCardShape(standard = 20.dp, nothing = 24.dp)
+                            Surface(
+                                shape = emptyShape,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
                                 border = nothingCardBorder(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                )
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(emptyShape)
+                                    .clickable(onClick = onOpenTodayModifySheet)
+                                    .testTag("quick_shortcuts_empty")
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        modifier = Modifier.size(36.dp)
+                                Text(
+                                    text = "Geen snelkoppelingen gekozen. Tik om ze toe te voegen.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                shortcuts.chunked(2).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.CalendarToday,
-                                                contentDescription = "Dagoverzicht",
-                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.size(19.dp)
+                                        rowItems.forEach { shortcut ->
+                                            TodayQuickShortcutCard(
+                                                shortcut = shortcut,
+                                                modifier = Modifier.weight(1f)
                                             )
                                         }
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = "$activeLessonCount ${if (activeLessonCount == 1) "lesuur" else "lesuren"}",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = if (endTimeSummary != null) "Tot $endTimeSummary" else "Vandaag vrij",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        if (rowItems.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
@@ -845,7 +840,7 @@ fun TodayFeedScreen(
                 }
 
                 TodayBlockType.HOMEWORK -> {
-                    item(key = "block_homework_header") {
+                    item(key = "block_homework_header", span = { GridItemSpan(maxLineSpan) }) {
                         val openCount = tasks.count { !it.isCompleted }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -881,7 +876,7 @@ fun TodayFeedScreen(
                         .sortedBy { it.isCompleted }
                         .take(3)
                     if (urgentTasks.isEmpty()) {
-                        item(key = "block_homework_empty") {
+                        item(key = "block_homework_empty", span = { GridItemSpan(maxLineSpan) }) {
                             Surface(
                                 shape = appCardShape(standard = 16.dp, nothing = 20.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -995,7 +990,7 @@ fun TodayFeedScreen(
         }
 
         // 5. Today's Schedule Section
-        item(key = "today_schedule_header") {
+        item(key = "today_schedule_header", span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1051,7 +1046,7 @@ fun TodayFeedScreen(
         }
 
         if (mergedTimeline.isEmpty()) {
-            item(key = "today_schedule_empty") {
+            item(key = "today_schedule_empty", span = { GridItemSpan(maxLineSpan) }) {
                 Surface(
                     shape = appCardShape(standard = 16.dp, nothing = 20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1149,7 +1144,7 @@ fun TodayFeedScreen(
         }
 
         // Bottom "Aanpassen" button with pencil icon
-        item(key = "bottom_modify_today_button") {
+        item(key = "bottom_modify_today_button", span = { GridItemSpan(maxLineSpan) }) {
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedButton(
                 onClick = onOpenTodayModifySheet,
@@ -1286,6 +1281,73 @@ fun TodayFeedScreen(
             onAddPhotoNote = onAddLessonPhotoNote,
             onDeleteNote = onDeleteLessonNote
         )
+    }
+}
+
+private data class TodayQuickShortcut(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val usePrimary: Boolean,
+    val testTag: String,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun TodayQuickShortcutCard(
+    shortcut: TodayQuickShortcut,
+    modifier: Modifier = Modifier
+) {
+    val shape = appCardShape(standard = 20.dp, nothing = 24.dp)
+    Card(
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = shortcut.onClick)
+            .testTag(shortcut.testTag),
+        shape = shape,
+        border = nothingCardBorder(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = if (shortcut.usePrimary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = shortcut.icon,
+                        contentDescription = shortcut.title,
+                        tint = if (shortcut.usePrimary) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = shortcut.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = shortcut.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

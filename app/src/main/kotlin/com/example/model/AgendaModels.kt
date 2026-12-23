@@ -91,7 +91,7 @@ enum class TodayBlockType(val labelDutch: String, val descriptionDutch: String) 
     NEXT_LESSON("Volgende les", "Live afteller met lokaal en docent"),
     SCHOOL_NAV("Snel naar school", "Directe 1-tik route in Google Maps naar jouw school"),
     BUS_TIME("Bustijd & Kaart", "Live buslijn, haltes, GPS en looproute"),
-    QUICK_ACTIONS("Snelkoppelingen", "ELO-portaal en lesuur-teller"),
+    QUICK_ACTIONS("Snelkoppelingen", "ELO-portaal, lesuur-teller en je studiewebsites"),
     HOMEWORK("Huiswerk", "Openstaande taken en toetsen"),
     KWT_ALERT("Keuzelessen (KWT)", "Melding zodra je een keuzeles kunt kiezen")
 }
@@ -428,6 +428,12 @@ data class StudySite(
     val category: String,
     val isDefault: Boolean = false
 )
+
+object QuickShortcuts {
+    const val ELO = "builtin_elo"
+    const val LESSONS = "builtin_lessons"
+    val DEFAULT_IDS: List<String> = listOf(ELO, LESSONS)
+}
 
 data class WeatherInfo(
     val cityName: String,

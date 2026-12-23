@@ -18,9 +18,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.CommuteModeConfig
 import com.example.model.CommuteModeType
+import com.example.model.QuickShortcuts
 import com.example.model.SchoolAddress
+import com.example.model.StudySite
 import com.example.model.TodayBlockConfig
 import com.example.model.TodayBlockType
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.components.appCardShape
 import com.example.ui.components.appInnerCardShape
 import com.example.ui.components.appScreenHorizontalPadding
@@ -34,6 +37,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun TodayModifySheet(
     todayBlocks: List<TodayBlockConfig>,
+    studySites: List<StudySite> = emptyList(),
+    quickShortcutIds: List<String> = QuickShortcuts.DEFAULT_IDS,
     schoolAddress: SchoolAddress?,
     savedBusLine: String,
     isOffline: Boolean,
@@ -42,6 +47,7 @@ fun TodayModifySheet(
     morningNotificationLeadMinutes: Int = 60,
     onToggleBlock: (TodayBlockType, Boolean) -> Unit,
     onMoveBlock: (TodayBlockType, Int) -> Unit,
+    onSetQuickShortcutEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onSearchSchoolAddress: suspend (String) -> List<SchoolAddress>,
     onSaveSchoolAddress: (SchoolAddress) -> Unit,
     onSetBusLine: (String) -> Unit,
@@ -94,7 +100,7 @@ fun TodayModifySheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Kies welke onderdelen je wilt zien, stel je schooladres en buslijn in.",
+                        text = "Kies welke onderdelen en snelkoppelingen je wilt zien, stel je schooladres en buslijn in.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -523,6 +529,91 @@ fun TodayModifySheet(
                 }
             }
 
+            // 4. Snelkoppelingen
+            Surface(
+                shape = appCardShape(standard = 18.dp, nothing = 22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = nothingCardBorder(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Snelkoppelingen",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isOneUi85) FontWeight.Medium else FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Kies welke snelkoppelingen op Vandaag staan. De ingebouwde ELO en je studiewebsites kun je hier aan- of uitzetten.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    val shortcutOptions = buildList {
+                        add(ShortcutOption(QuickShortcuts.ELO, "ELO-portaal", "itslearning", Icons.Default.School))
+                        add(ShortcutOption(QuickShortcuts.LESSONS, "Lesuur-teller", "Aantal lessen van vandaag", Icons.Default.CalendarToday))
+                        studySites.forEach { site ->
+                            add(ShortcutOption(site.id, site.name, site.category, Icons.Default.MenuBook))
+                        }
+                    }
+                    shortcutOptions.forEach { option ->
+                        Surface(
+                            shape = appInnerCardShape(standard = 14.dp, nothing = 14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("quick_shortcut_config_${option.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = option.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = option.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = option.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Switch(
+                                    checked = quickShortcutIds.contains(option.id),
+                                    onCheckedChange = { onSetQuickShortcutEnabled(option.id, it) },
+                                    modifier = Modifier.testTag("toggle_quick_shortcut_${option.id}")
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Eigen websites toevoegen? Ga naar Meer → Studiewijzers → Bron toevoegen.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             Button(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(percent = 50),
@@ -536,3 +627,10 @@ fun TodayModifySheet(
         }
     }
 }
+
+private data class ShortcutOption(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector
+)

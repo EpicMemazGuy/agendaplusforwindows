@@ -241,6 +241,9 @@ class AgendaRepository(private val context: Context? = null) {
     private val _studySites = MutableStateFlow(prefs?.loadStudySites() ?: AppPreferencesStore.defaultStudySites())
     val studySites: StateFlow<List<StudySite>> = _studySites.asStateFlow()
 
+    private val _quickShortcutIds = MutableStateFlow(prefs?.loadQuickShortcutIds() ?: QuickShortcuts.DEFAULT_IDS)
+    val quickShortcutIds: StateFlow<List<String>> = _quickShortcutIds.asStateFlow()
+
     private val _weatherInfo = MutableStateFlow<WeatherInfo?>(null)
     val weatherInfo: StateFlow<WeatherInfo?> = _weatherInfo.asStateFlow()
 
@@ -1089,7 +1092,25 @@ class AgendaRepository(private val context: Context? = null) {
         val updated = _studySites.value.filterNot { it.id == siteId }
         _studySites.value = updated
         prefs?.saveStudySites(updated)
+        val updatedShortcuts = _quickShortcutIds.value.filterNot { it == siteId }
+        if (updatedShortcuts != _quickShortcutIds.value) {
+            _quickShortcutIds.value = updatedShortcuts
+            prefs?.saveQuickShortcutIds(updatedShortcuts)
+        }
         notifyLocalDataChanged()
+    }
+
+    fun setQuickShortcutEnabled(shortcutId: String, enabled: Boolean) {
+        val current = _quickShortcutIds.value
+        val updated = if (enabled) {
+            if (current.contains(shortcutId)) current else current + shortcutId
+        } else {
+            current.filterNot { it == shortcutId }
+        }
+        if (updated != current) {
+            _quickShortcutIds.value = updated
+            prefs?.saveQuickShortcutIds(updated)
+        }
     }
 
     suspend fun refreshWeather() {
@@ -1363,6 +1384,7 @@ class AgendaRepository(private val context: Context? = null) {
             _schoolAddress.value = store.loadSchoolAddress()
             _todayBlocks.value = store.loadTodayBlocksConfig()
             _studySites.value = store.loadStudySites()
+            _quickShortcutIds.value = store.loadQuickShortcutIds()
             _axolaCustomTheme.value = store.getAxolaCustomTheme()
             _calendarBridgeConfig.value = store.getCalendarBridgeConfig()
             _lessonDndConfig.value = store.getLessonDndConfig()

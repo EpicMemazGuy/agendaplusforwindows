@@ -200,6 +200,7 @@ private fun AgendaDesktopApp(vm: AgendaViewModel) {
     val axolaCustomTheme by vm.axolaCustomTheme.collectAsState()
     val eloUrl by vm.eloUrl.collectAsState()
     val studySites by vm.studySites.collectAsState()
+    val quickShortcutIds by vm.quickShortcutIds.collectAsState()
     val weatherInfo by vm.weatherInfo.collectAsState()
     val isWeatherLoading by vm.isWeatherLoading.collectAsState()
     val uitvalNotificationsEnabled by vm.uitvalNotificationsEnabled.collectAsState()
@@ -380,6 +381,9 @@ private fun AgendaDesktopApp(vm: AgendaViewModel) {
                                             vm.selectTab(AppTab.MEER)
                                         },
                                         onOpenElo = { vm.openEloInApp() },
+                                        quickShortcutIds = quickShortcutIds,
+                                        studySites = studySites,
+                                        onOpenStudySite = { title, url -> vm.openInAppBrowser(title, url) },
                                         onRefreshWeather = { vm.refreshWeather() },
                                         onSearchCities = { query -> vm.searchCities(query) },
                                         onSelectWeatherCity = { city, lat, lon -> vm.selectWeatherCity(city, lat, lon) },
@@ -595,6 +599,8 @@ private fun AgendaDesktopApp(vm: AgendaViewModel) {
             if (showTodayModifySheet) {
                 TodayModifySheet(
                     todayBlocks = todayBlocks,
+                    studySites = studySites,
+                    quickShortcutIds = quickShortcutIds,
                     schoolAddress = schoolAddress,
                     savedBusLine = savedBusLine,
                     isOffline = isOffline,
@@ -603,6 +609,7 @@ private fun AgendaDesktopApp(vm: AgendaViewModel) {
                     morningNotificationLeadMinutes = morningNotificationLeadMinutes,
                     onToggleBlock = { type, enabled -> vm.toggleTodayBlock(type, enabled) },
                     onMoveBlock = { type, delta -> vm.moveTodayBlock(type, delta) },
+                    onSetQuickShortcutEnabled = { id, enabled -> vm.setQuickShortcutEnabled(id, enabled) },
                     onSearchSchoolAddress = { query -> vm.searchSchoolAddresses(query) },
                     onSaveSchoolAddress = { address -> vm.saveSchoolAddress(address) },
                     onSetBusLine = { line -> vm.setBusLineAndTrack(line) },

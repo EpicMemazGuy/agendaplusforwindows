@@ -121,6 +121,7 @@ class AgendaViewModel(private val appContext: Context = DesktopApp.context) {
     val jumboCardConfig: StateFlow<JumboCardConfig> = repository.jumboCardConfig
     val eloUrl: StateFlow<String> = repository.eloUrl
     val studySites: StateFlow<List<StudySite>> = repository.studySites
+    val quickShortcutIds: StateFlow<List<String>> = repository.quickShortcutIds
     val weatherInfo: StateFlow<WeatherInfo?> = repository.weatherInfo
     val isWeatherLoading: StateFlow<Boolean> = repository.isWeatherLoading
     val uitvalNotificationsEnabled: StateFlow<Boolean> = repository.uitvalNotificationsEnabled
@@ -351,6 +352,10 @@ class AgendaViewModel(private val appContext: Context = DesktopApp.context) {
 
     fun moveTodayBlock(type: TodayBlockType, delta: Int) {
         repository.moveTodayBlock(type, delta)
+    }
+
+    fun setQuickShortcutEnabled(shortcutId: String, enabled: Boolean) {
+        repository.setQuickShortcutEnabled(shortcutId, enabled)
     }
 
     suspend fun searchSchoolAddresses(query: String): List<SchoolAddress> =
